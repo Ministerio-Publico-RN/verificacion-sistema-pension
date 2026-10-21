@@ -9,6 +9,7 @@ export function WorkerDetailModal({ worker, onClose }) {
   const [showSbsFicha, setShowSbsFicha] = useState(false);
   const sbs = worker.sbs_resultado;
   const afpnet = worker.afpnet_resultado;
+  const isSimple = worker.mode === 'consulta_simple';
   const { regimen, previsional } = splitRegimenPrevisional(worker);
 
   return (
@@ -33,16 +34,24 @@ export function WorkerDetailModal({ worker, onClose }) {
 
         <div className="modal-body detail-grid">
           <div className="detail-card">
-            <h4><Landmark size={15} /> Información SIGA (Institucional)</h4>
+            <h4><Landmark size={15} /> {isSimple ? 'Datos del Ciudadano' : 'Información SIGA (Institucional)'}</h4>
             <div className="detail-rows">
-              <div><strong>Régimen:</strong> {regimen || 'No especificado'}</div>
-              <div><strong>Previsional:</strong> {previsional || 'No especificado'}</div>
-              <div><strong>Fecha Afiliación:</strong> <span className="font-mono">{worker.afiliacion_siga || worker.fecha_afiliacion_siga || worker.fecha_afiliacion || '-'}</span></div>
-              <div><strong>CUSPP:</strong> <span className="font-mono">{worker.cuspp_siga || worker.cuspp || 'Sin CUSPP'}</span></div>
-              <div><strong>Fecha Nacimiento:</strong> {worker.fecha_nacimiento || '-'}</div>
-              <div><strong>Correo:</strong> {worker.email || '-'}</div>
-              <div><strong>Celular:</strong> {worker.celular || '-'}</div>
-              <div><strong>Cargo / Área:</strong> {worker.cargo || worker.dependencia || '-'}</div>
+              <div><strong>DNI:</strong> <span className="font-mono">{worker.dni}</span></div>
+              <div><strong>Nombres:</strong> {worker.nombres || worker.primer_nombre || '-'}</div>
+              <div><strong>Apellido Paterno:</strong> {worker.ape_paterno || '-'}</div>
+              <div><strong>Apellido Materno:</strong> {worker.ape_materno || '-'}</div>
+              {!isSimple && (
+                <>
+                  <div><strong>Régimen:</strong> {regimen || 'No especificado'}</div>
+                  <div><strong>Previsional:</strong> {previsional || 'No especificado'}</div>
+                  <div><strong>Fecha Afiliación:</strong> <span className="font-mono">{worker.afiliacion_siga || worker.fecha_afiliacion_siga || worker.fecha_afiliacion || '-'}</span></div>
+                  <div><strong>CUSPP:</strong> <span className="font-mono">{worker.cuspp_siga || worker.cuspp || 'Sin CUSPP'}</span></div>
+                  <div><strong>Fecha Nacimiento:</strong> {worker.fecha_nacimiento || '-'}</div>
+                  <div><strong>Correo:</strong> {worker.email || '-'}</div>
+                  <div><strong>Celular:</strong> {worker.celular || '-'}</div>
+                  <div><strong>Cargo / Área:</strong> {worker.cargo || worker.dependencia || '-'}</div>
+                </>
+              )}
             </div>
           </div>
 
@@ -90,7 +99,12 @@ export function WorkerDetailModal({ worker, onClose }) {
             <div className="verdict-content">
               {worker.semaforo === 'coincidente' && (
                 <div className="text-success flex items-center gap-2 font-medium">
-                  <CheckCircle2 size={18} /> Los registros de AFP, CUSPP y Fecha de Afiliación coinciden plenamente.
+                  <CheckCircle2 size={18} /> {isSimple ? `Ciudadano encontrado en SBS: Afiliado al SPP (${sbs?.afp || 'AFP'}).` : 'Los registros de AFP, CUSPP y Fecha de Afiliación coinciden plenamente.'}
+                </div>
+              )}
+              {isSimple && worker.semaforo === 'snp' && (
+                <div className="text-neutral flex items-center gap-2 font-medium">
+                  <ShieldCheck size={18} /> No figura registrado en el Sistema Privado de Pensiones (SNP / Sin Afiliación).
                 </div>
               )}
               {worker.semaforo === 'discrepancia' && (

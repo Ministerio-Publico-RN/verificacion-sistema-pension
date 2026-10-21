@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { X, AlertTriangle, FileSpreadsheet, CheckCircle2, Info, ArrowRight } from 'lucide-react';
+import { X, AlertTriangle, FileSpreadsheet, CheckCircle2, Info, ArrowRight, Download, Search } from 'lucide-react';
+import { downloadPlantillaAltas, downloadPlantillaConsultaSimple } from '../../api/exportApi';
 
 export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDetails = '', initialTab = 'altas' }) {
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -44,15 +45,32 @@ export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDet
             fontSize: '0.875rem'
           }}>
             <strong>Motivo: </strong> 
-            {errorDetails || 'No se encontraron registros con números de documento (DNI) válidos ni las columnas esperadas del SIGA.'}
+            {errorDetails || 'No se encontraron registros con números de documento (DNI) válidos ni las columnas esperadas.'}
           </div>
 
           <p style={{ fontSize: '0.9rem', color: '#e0e0e0', marginBottom: '1rem' }}>
             Para que el sistema pueda leer la información correctamente, asegúrese de que el archivo cumpla con los campos y requisitos según el modo de verificación:
           </p>
 
-          {/* Selector de pestañas Altas / PEA */}
-          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.5rem' }}>
+          {/* Selector de pestañas Altas / PEA / Consulta Simple */}
+          <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.25rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setActiveTab('consulta_simple')}
+              style={{
+                padding: '0.5rem 1rem',
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: '0.875rem',
+                background: activeTab === 'consulta_simple' ? '#c5a059' : 'rgba(255, 255, 255, 0.08)',
+                color: activeTab === 'consulta_simple' ? '#121212' : '#ffffff',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              🔍 CONSULTA SIMPLE SBS (4 Columnas)
+            </button>
             <button
               type="button"
               onClick={() => setActiveTab('altas')}
@@ -68,7 +86,7 @@ export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDet
                 transition: 'all 0.15s ease'
               }}
             >
-              📋 Requisitos para ALTAS (CAS / Nuevos Ingresos)
+              📋 Requisitos para ALTAS (CAS)
             </button>
             <button
               type="button"
@@ -88,6 +106,43 @@ export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDet
               👥 Requisitos para PEA (Planilla Activa)
             </button>
           </div>
+
+          {/* Contenido Pestaña CONSULTA SIMPLE */}
+          {activeTab === 'consulta_simple' && (
+            <div>
+              <div style={{ background: 'rgba(255, 255, 255, 0.04)', borderRadius: '8px', padding: '1rem', border: '1px solid rgba(255, 255, 255, 0.08)', marginBottom: '1rem' }}>
+                <h4 style={{ margin: '0 0 0.5rem 0', color: '#c5a059', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Search size={16} /> Columnas Obligatorias en Consulta Simple
+                </h4>
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.85rem', color: '#dddddd', lineHeight: '1.6' }}>
+                  <li><strong style={{ color: '#ffffff' }}>DNI</strong> (o <code>NUM_DOC</code>, <code>DOCUMENTO</code>): Número de documento de 8 dígitos.</li>
+                  <li><strong style={{ color: '#ffffff' }}>APELLIDO_PATERNO</strong> (o <code>APE_PAT</code>, <code>PATERNO</code>): Apellido paterno del ciudadano.</li>
+                  <li><strong style={{ color: '#ffffff' }}>APELLIDO_MATERNO</strong> (o <code>APE_MAT</code>, <code>MATERNO</code>): Apellido materno del ciudadano.</li>
+                  <li><strong style={{ color: '#ffffff' }}>NOMBRES</strong> (o <code>NOM_EMP</code>, <code>NOMBRE</code>): Nombres del ciudadano.</li>
+                </ul>
+              </div>
+
+              <div style={{ background: 'rgba(255, 255, 255, 0.04)', borderRadius: '8px', padding: '1rem', border: '1px solid rgba(255, 255, 255, 0.08)', marginBottom: '1rem' }}>
+                <h4 style={{ margin: '0 0 0.5rem 0', color: '#68b5fb', fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Info size={16} /> Sin Requisitos de Información Previsional
+                </h4>
+                <p style={{ margin: 0, fontSize: '0.85rem', color: '#cccccc', lineHeight: '1.5' }}>
+                  En este modo <strong>no se requiere</strong> ninguna columna del SIGA (Régimen, Previsiona, CUSPP ni Fecha de Afiliación). El bot consultará directamente cada registro en el portal oficial de la SBS y clasificará si la persona figura afiliada al SPP (con su AFP) o si no registra afiliación (SNP / Sin Afiliación).
+                </p>
+              </div>
+
+              <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={downloadPlantillaConsultaSimple}
+                  className="mpfn-btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', padding: '0.6rem 1.25rem', fontSize: '0.875rem' }}
+                >
+                  <Download size={16} /> Descargar Plantilla Oficial Consulta Simple (.xlsx)
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Contenido Pestaña ALTAS */}
           {activeTab === 'altas' && (
@@ -124,6 +179,17 @@ export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDet
                   <li>Verifique que los DNI no contengan guiones, letras ni espacios en blanco.</li>
                   <li>Si exporta desde el SIGA, utilice directamente el archivo <strong>.DBF</strong> sin abrirlo ni modificarlo.</li>
                 </ol>
+              </div>
+
+              <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={downloadPlantillaAltas}
+                  className="mpfn-btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', padding: '0.6rem 1.25rem', fontSize: '0.875rem' }}
+                >
+                  <Download size={16} /> Descargar Plantilla Oficial Excel (.xlsx)
+                </button>
               </div>
             </div>
           )}

@@ -1,14 +1,17 @@
 import React, { useState, useRef } from 'react';
-import { UploadCloud, FileSpreadsheet, Trash2, Loader2, AlertTriangle, HelpCircle } from 'lucide-react';
+import { UploadCloud, FileSpreadsheet, Trash2, Loader2, AlertTriangle, HelpCircle, Download } from 'lucide-react';
 import { uploadSigaFile } from '../../api/sigaApi';
 import { IncompatibleFileModal } from '../modals/IncompatibleFileModal';
+import { downloadPlantillaAltas, downloadPlantillaConsultaSimple } from '../../api/exportApi';
 
-export function FileDropzone({ onDataLoaded, onClear, fileName, fileMeta }) {
+export function FileDropzone({ onDataLoaded, onClear, fileName, fileMeta, mode = 'altas' }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [modalState, setModalState] = useState({ open: false, filename: '', error: '' });
   const fileInputRef = useRef(null);
+
+  const isSimple = mode === 'consulta_simple';
 
   const processFile = async (file) => {
     if (!file) return;
@@ -46,6 +49,14 @@ export function FileDropzone({ onDataLoaded, onClear, fileName, fileMeta }) {
     setIsDragging(false);
     if (e.dataTransfer.files?.[0]) {
       processFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleDownloadTemplate = () => {
+    if (isSimple) {
+      downloadPlantillaConsultaSimple();
+    } else {
+      downloadPlantillaAltas();
     }
   };
 
@@ -93,18 +104,34 @@ export function FileDropzone({ onDataLoaded, onClear, fileName, fileMeta }) {
               <UploadCloud className="mpfn-dropzone-icon" size={54} />
             </div>
             <h2 className="mpfn-dropzone-main-title">
-              Arrastre aquí la lista de trabajadores (SIGA)
+              {isSimple
+                ? 'Arrastre aquí la lista de personas (Consulta Simple SBS)'
+                : 'Arrastre aquí la lista de trabajadores (SIGA)'}
             </h2>
             <p className="mpfn-dropzone-help">
-              Soporta archivos <strong>.DBF</strong> del SIGA, hojas <strong>Excel (.xlsx, .xls)</strong> y archivos <strong>.CSV</strong>
+              {isSimple
+                ? 'Soporta hojas Excel (.xlsx, .xls) y archivos .CSV con DNI, Nombres y Apellidos'
+                : 'Soporta archivos .DBF del SIGA, hojas Excel (.xlsx, .xls) y archivos .CSV'}
             </p>
-            <div className="mpfn-dropzone-actions" onClick={(e) => e.stopPropagation()}>
+            <div className="mpfn-dropzone-actions" onClick={(e) => e.stopPropagation()} style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
               <button
                 className="mpfn-btn-primary mpfn-btn-lg"
                 onClick={() => fileInputRef.current?.click()}
                 type="button"
               >
                 Examinar Archivo
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDownloadTemplate();
+                }}
+                className="mpfn-btn-outline mpfn-btn-lg"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}
+              >
+                <Download size={18} />
+                {isSimple ? 'Descargar Plantilla Simple' : 'Descargar Plantilla Excel'}
               </button>
             </div>
           </>
@@ -133,7 +160,7 @@ export function FileDropzone({ onDataLoaded, onClear, fileName, fileMeta }) {
         onClose={() => setModalState(prev => ({ ...prev, open: false }))}
         filename={modalState.filename}
         errorDetails={modalState.error}
-        initialTab="altas"
+        initialTab={isSimple ? 'consulta_simple' : 'altas'}
       />
     </div>
   );

@@ -93,6 +93,10 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             self.handle_load_sample()
         elif path == '/api/afpnet/download-template':
             self.handle_afpnet_download_template(parsed.query)
+        elif path in ('/api/plantilla-altas', '/api/templates/altas'):
+            self.handle_download_plantilla_altas()
+        elif path in ('/api/plantilla-consulta-simple', '/api/templates/consulta-simple'):
+            self.handle_download_plantilla_consulta_simple()
         elif path == '/api/afpnet/batches-info':
             self.handle_afpnet_batches_info()
         elif path == '/api/app/check-update':
@@ -419,6 +423,66 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             self.send_file_download(xml_data, filename)
         except Exception as e:
             self.send_json({'error': f"Error al generar plantilla AFPNET: {str(e)}"}, status=500)
+
+    def handle_download_plantilla_altas(self):
+        """Descarga la plantilla de Excel oficial para la verificación de Altas"""
+        try:
+            candidates = [
+                resource_path('plantilla_altas_verificacion.xlsx'),
+                os.path.join(WEB_DIR, 'plantilla_altas_verificacion.xlsx'),
+                os.path.join(DOCS_DIR, 'templates', 'plantilla_altas_verificacion.xlsx')
+            ]
+            target = None
+            for c in candidates:
+                if os.path.exists(c):
+                    target = c
+                    break
+
+            if not target:
+                self.send_json({'error': 'No se encontró el archivo de plantilla de altas'}, status=404)
+                return
+
+            with open(target, 'rb') as f:
+                content = f.read()
+
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition', 'attachment; filename="plantilla_altas_verificacion.xlsx"')
+            self.send_header('Content-Length', str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+        except Exception as e:
+            self.send_json({'error': f"Error al descargar plantilla: {str(e)}"}, status=500)
+
+    def handle_download_plantilla_consulta_simple(self):
+        """Descarga la plantilla de Excel oficial para la Consulta Simple SBS"""
+        try:
+            candidates = [
+                resource_path('plantilla_consulta_simple.xlsx'),
+                os.path.join(WEB_DIR, 'plantilla_consulta_simple.xlsx'),
+                os.path.join(DOCS_DIR, 'templates', 'plantilla_consulta_simple.xlsx')
+            ]
+            target = None
+            for c in candidates:
+                if os.path.exists(c):
+                    target = c
+                    break
+
+            if not target:
+                self.send_json({'error': 'No se encontró el archivo de plantilla de consulta simple'}, status=404)
+                return
+
+            with open(target, 'rb') as f:
+                content = f.read()
+
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition', 'attachment; filename="plantilla_consulta_simple.xlsx"')
+            self.send_header('Content-Length', str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+        except Exception as e:
+            self.send_json({'error': f"Error al descargar plantilla: {str(e)}"}, status=500)
 
     def handle_afpnet_export_afiliacion(self):
         """Genera y descarga el archivo oficial de Afiliación Masiva en formato Carga_Masiva_Ejemplo_Empl.xls"""

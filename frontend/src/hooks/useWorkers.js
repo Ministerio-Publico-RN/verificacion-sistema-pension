@@ -99,7 +99,8 @@ export function compareWorkerFields(w) {
   return { previsionalMatch, cusppMatch, fechaMatch };
 }
 
-export function evaluateWorkerSemaforo(w) {
+export function evaluateWorkerSemaforo(w, mode = null) {
+  const currentMode = mode || w.mode;
   const siga = ((w.previsiona_siga || '') + ' ' + (w.regimen_siga || '')).toUpperCase();
   const sbs = w.sbs_resultado;
   const afpnet = w.afpnet_resultado;
@@ -114,6 +115,18 @@ export function evaluateWorkerSemaforo(w) {
     'RETO RECAPTCHA', 'DESCONOCIDO', 'VENTANA CERRADA', 'BLOQUEO TEMPORAL SBS', 'ERROR RED'
   ].includes(sbs.afp)) {
     return { tone: 'latencia', text: 'Error al consultar' };
+  }
+
+  // --- MODO CONSULTA SIMPLE: Sin comparación contra SIGA ---
+  if (currentMode === 'consulta_simple') {
+    if (sbs && (sbs.estado_sbs === 'ENCONTRADO' || sbs.afiliado_spp)) {
+      const afpName = (sbs.afp && sbs.afp !== 'DESCONOCIDO') ? sbs.afp : 'SPP';
+      return { tone: 'coincidente', text: `Afiliado a SPP (${afpName})` };
+    }
+    if (sbs && sbs.estado_sbs === 'NO REGISTRADO') {
+      return { tone: 'snp', text: 'No figura en SPP (SNP / Sin Afiliación)' };
+    }
+    return { tone: 'sin_verificar', text: 'Pendiente de consulta' };
   }
 
   // 2. Afiliación certificada en SPP
@@ -197,10 +210,10 @@ export function useWorkers() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
 
-  const setWorkersData = useCallback((data, name = '', meta = '') => {
+  const setWorkersData = useCallback((data, name = '', meta = '', mode = null) => {
     const initialized = data.map((w, index) => {
-      const copy = { ...w, num: index + 1 };
-      const sem = evaluateWorkerSemaforo(copy);
+      const copy = { ...w, num: index + 1, mode: mode || w.mode };
+      const sem = evaluateWorkerSemaforo(copy, mode || w.mode);
       copy.semaforo = sem.tone;
       copy.semaforo_texto = sem.text;
       return copy;
@@ -215,7 +228,7 @@ export function useWorkers() {
     setWorkers(prev => prev.map(w => {
       if (w.dni !== dni) return w;
       const updated = { ...w, ...updates };
-      const sem = evaluateWorkerSemaforo(updated);
+      const sem = evaluateWorkerSemaforo(updated, updated.mode);
       updated.semaforo = sem.tone;
       updated.semaforo_texto = sem.text;
       return updated;

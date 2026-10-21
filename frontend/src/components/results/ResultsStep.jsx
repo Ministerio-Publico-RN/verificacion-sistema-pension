@@ -43,8 +43,11 @@ export function ResultsStep({
   onBackToVerification,
   onRetryWorker,
   onRetryFailed,
-  isRetryingFailed
+  isRetryingFailed,
+  onOpenSbsFicha,
+  mode = null
 }) {
+  const isSimple = mode === 'consulta_simple';
   const {
     total,
     consultados,
@@ -62,7 +65,40 @@ export function ResultsStep({
   // reintentar; si la ejecución terminó al 100% sin errores, no hay nada que hacer allí.
   const canGoBackToSbs = pendientes > 0 || errores > 0;
 
-  const resultCards = [
+  const resultCards = isSimple ? [
+    {
+      id: 'all',
+      title: 'Total Personas',
+      value: total,
+      icon: Users,
+      badge: '100% Consultas',
+      className: 'result-card-total'
+    },
+    {
+      id: 'coincidente',
+      title: 'Afiliados en SPP',
+      value: iguales,
+      icon: CheckCircle2,
+      badge: `${consultados > 0 ? Math.round((iguales / consultados) * 100) : 0}% Encontrados`,
+      className: 'result-card-valid'
+    },
+    {
+      id: 'snp',
+      title: 'No en SPP (SNP / Sin Afiliación)',
+      value: snpConfirmados,
+      icon: ShieldCheck,
+      badge: 'No figuran en SBS',
+      className: 'result-card-snp'
+    },
+    {
+      id: 'latencia',
+      title: 'Fallaron al Consultar',
+      value: errores,
+      icon: AlertOctagon,
+      badge: errores > 0 ? 'Reintentar' : 'Sin errores',
+      className: 'result-card-error'
+    }
+  ] : [
     {
       id: 'all',
       title: 'Total Registros',
@@ -199,7 +235,7 @@ export function ResultsStep({
                 <span>
                   {isExportingCierreAltas
                     ? `Generando Word (${cierreAltasProgress})...`
-                    : 'Reporte del SPP (SBS)'}
+                    : (isSimple ? 'Reporte Word con Fichas SBS' : 'Reporte del SPP (SBS)')}
                 </span>
               </button>
             )}
@@ -335,6 +371,8 @@ export function ResultsStep({
         onRetryFailed={onRetryFailed}
         isRetryingFailed={isRetryingFailed}
         failedCount={errores}
+        onOpenSbsFicha={onOpenSbsFicha}
+        mode={mode}
       />
     </div>
   );

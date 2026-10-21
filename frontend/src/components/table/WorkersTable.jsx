@@ -33,7 +33,9 @@ export function WorkersTable({
   isRetryingFailed,
   failedCount = 0,
   inProgressDnis,
-  attemptCounts
+  attemptCounts,
+  onOpenSbsFicha,
+  mode
 }) {
   // Contar columnas activas para el colSpan del estado vacío
   const activeColCount = Object.values(visibleColumns).filter(Boolean).length + 1;
@@ -54,6 +56,7 @@ export function WorkersTable({
         onRetryFailed={onRetryFailed}
         isRetryingFailed={isRetryingFailed}
         failedCount={failedCount}
+        mode={mode}
       />
 
       <div className="mpfn-table-responsive">
@@ -85,6 +88,7 @@ export function WorkersTable({
                   worker={w}
                   onSelectWorker={onSelectWorker}
                   onRetryWorker={onRetryWorker}
+                  onOpenSbsFicha={onOpenSbsFicha}
                   visibleColumns={visibleColumns}
                   isInProgress={inProgressDnis?.has(w.dni)}
                   attemptNumber={attemptCounts?.[w.dni]}

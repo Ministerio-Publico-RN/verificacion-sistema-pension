@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileCheck, Users, Clock, ArrowRight } from 'lucide-react';
+import { FileCheck, Users, Clock, ArrowRight, Search } from 'lucide-react';
 
 export function ModeSelectScreen({ onSelectMode }) {
   return (
@@ -49,6 +49,24 @@ export function ModeSelectScreen({ onSelectMode }) {
               <Clock size={12} /> <strong>~45&nbsp;h</strong>&nbsp;estimadas
             </span>
           </div>
+          <span className="mpfn-mode-card-cta">
+            Continuar <ArrowRight size={15} />
+          </span>
+        </div>
+
+        <div
+          className="mpfn-mode-card"
+          onClick={() => onSelectMode('consulta_simple')}
+          role="button"
+          tabIndex={0}
+        >
+          <div className="mpfn-mode-card-icon">
+            <Search size={32} />
+          </div>
+          <h3>Consulta Simple SBS</h3>
+          <p className="mpfn-mode-card-desc">
+            Consulta rápida en SBS con Excel de 4 columnas (DNI y Nombres). No requiere datos del SIGA ni cotejo de observaciones.
+          </p>
           <span className="mpfn-mode-card-cta">
             Continuar <ArrowRight size={15} />
           </span>

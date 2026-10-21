@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { CheckCircle2, XCircle, AlertCircle, Clock, HelpCircle, ShieldCheck, UserPlus, Eye, RotateCw } from 'lucide-react';
+import { CheckCircle2, XCircle, AlertCircle, Clock, HelpCircle, ShieldCheck, UserPlus, Eye, RotateCw, FileText } from 'lucide-react';
 import { splitRegimenPrevisional, compareWorkerFields } from '../../hooks/useWorkers';
 
-export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumns = {}, isInProgress = false, attemptNumber }) {
+export function WorkerRow({ worker, onSelectWorker, onRetryWorker, onOpenSbsFicha, visibleColumns = {}, isInProgress = false, attemptNumber }) {
+  const isSimple = worker.mode === 'consulta_simple';
   const [retrying, setRetrying] = useState(false);
 
   const handleRetry = async (e) => {
@@ -29,7 +30,7 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumn
       case 'coincidente':
         return (
           <span className="mpfn-badge badge-success">
-            <CheckCircle2 size={13} /> Verificado
+            <CheckCircle2 size={13} /> {isSimple ? (worker.semaforo_texto || 'Afiliado a SPP') : 'Verificado'}
           </span>
         );
       case 'discrepancia': {
@@ -69,7 +70,7 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumn
       case 'snp':
         return (
           <span className="mpfn-badge badge-snp">
-            <ShieldCheck size={13} /> Inscrito en SNP (ONP)
+            <ShieldCheck size={13} /> {isSimple ? 'No figura en SPP (SNP / Sin Afiliación)' : 'Inscrito en SNP (ONP)'}
           </span>
         );
       case 'sin_afiliacion':
@@ -90,7 +91,7 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumn
   const sbs = worker.sbs_resultado;
   const afpnet = worker.afpnet_resultado;
   const { regimen, previsional } = splitRegimenPrevisional(worker);
-  const match = compareWorkerFields(worker);
+  const match = isSimple ? null : compareWorkerFields(worker);
 
   const renderMatchIcon = (isMatch) =>
     isMatch ? (
@@ -198,7 +199,7 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumn
         <td className="col-origen text-muted">{worker.origen_planilla || '-'}</td>
       )}
 
-      <td className="col-actions">
+      <td className="col-actions" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
         <button
           className="mpfn-icon-btn"
           title="Ver detalle del trabajador"
@@ -210,6 +211,20 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, visibleColumn
         >
           <Eye size={15} />
         </button>
+        {sbs && onOpenSbsFicha && (
+          <button
+            className="mpfn-icon-btn"
+            title="Ver captura y ficha oficial de la SBS"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenSbsFicha(worker);
+            }}
+            type="button"
+            style={{ color: '#2563eb' }}
+          >
+            <FileText size={15} />
+          </button>
+        )}
       </td>
     </tr>
   );

@@ -30,3 +30,9 @@ build/
 /browsers/
 
 
+
+video/
+entrega/
+docs/archivos_pruebas/PEA/
+package.json
+pnpm-lock.yaml

@@ -18,12 +18,19 @@ export function TableControls({
   onToggleColumn,
   onRetryFailed,
   isRetryingFailed,
-  failedCount = 0
+  failedCount = 0,
+  mode = null
 }) {
+  const isSimple = mode === 'consulta_simple';
   const [isColsOpen, setIsColsOpen] = useState(false);
   const colsRef = useRef(null);
 
-  const columnOptions = [
+  const columnOptions = isSimple ? [
+    { key: 'num', label: 'N°' },
+    { key: 'worker', label: 'Ciudadano / DNI' },
+    { key: 'sbs', label: 'Consulta SBS' },
+    { key: 'semaforo', label: 'Estado SBS' }
+  ] : [
     { key: 'num', label: 'N°' },
     { key: 'worker', label: 'Trabajador / DNI' },
     { key: 'regimen', label: 'Regimen previsional' },
@@ -81,27 +88,29 @@ export function TableControls({
           title="Filtrar por resultado de la verificación"
         >
           <option value="all">Todos los registros ({totalCount})</option>
-          <option value="coincidente">Verificados</option>
-          <option value="discrepancia">Observados</option>
+          <option value="coincidente">{isSimple ? 'Afiliados a SPP' : 'Verificados'}</option>
+          {!isSimple && <option value="discrepancia">Observados</option>}
           <option value="latencia">Fallaron al Consultar</option>
-          <option value="snp">Inscritos en SNP (ONP)</option>
-          <option value="sin_afiliacion">Nuevos sin Afiliación</option>
+          <option value="snp">{isSimple ? 'No en SPP (SNP / Sin Afiliación)' : 'Inscritos en SNP (ONP)'}</option>
+          {!isSimple && <option value="sin_afiliacion">Nuevos sin Afiliación</option>}
         </select>
 
-        <select
-          value={PADRON_FILTER_VALUES.includes(statusFilter) ? statusFilter : 'all'}
-          onChange={(e) => onStatusChange(e.target.value)}
-          className="mpfn-select"
-          title="Filtrar por composición del padrón SIGA"
-        >
-          <option value="all">Todos los padrones</option>
-          <option value="filter_snp">Padrón: SNP (ONP)</option>
-          <option value="filter_integra">Padrón: AFP Integra</option>
-          <option value="filter_prima">Padrón: AFP Prima</option>
-          <option value="filter_profuturo">Padrón: AFP Profuturo</option>
-          <option value="filter_habitat">Padrón: AFP Habitat</option>
-          <option value="filter_blanco">Padrón: En blanco</option>
-        </select>
+        {!isSimple && (
+          <select
+            value={PADRON_FILTER_VALUES.includes(statusFilter) ? statusFilter : 'all'}
+            onChange={(e) => onStatusChange(e.target.value)}
+            className="mpfn-select"
+            title="Filtrar por composición del padrón SIGA"
+          >
+            <option value="all">Todos los padrones</option>
+            <option value="filter_snp">Padrón: SNP (ONP)</option>
+            <option value="filter_integra">Padrón: AFP Integra</option>
+            <option value="filter_prima">Padrón: AFP Prima</option>
+            <option value="filter_profuturo">Padrón: AFP Profuturo</option>
+            <option value="filter_habitat">Padrón: AFP Habitat</option>
+            <option value="filter_blanco">Padrón: En blanco</option>
+          </select>
+        )}
 
         {statusFilter === 'latencia' && failedCount > 0 && onRetryFailed && (
           <button

@@ -131,3 +131,81 @@ export function downloadBlob(content, filename, mimeType) {
   a.remove();
   window.URL.revokeObjectURL(url);
 }
+
+export async function downloadPlantillaAltas() {
+  try {
+    const res = await fetch('/api/plantilla-altas');
+    if (res.ok) {
+      const blob = await res.blob();
+      downloadBlob(blob, 'plantilla_altas_verificacion.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return;
+    }
+  } catch (_) {}
+
+  // Fallback universal a descarga directa en formato Excel
+  const headers = [
+    'DNI', 'APE_PAT', 'APE_MAT', 'NOM_EMP', 'PREVISIONA', 'CUSPP', 'AFILIACION',
+    'NACIM', 'SEXO', 'CARGO', 'MONTO_MENS', 'DIRE_EMAI_', 'CELULAR', 'DIRECCION',
+    'DEPARTAMEN', 'PROVINCIA', 'DISTRITO'
+  ];
+  const sampleRows = [
+    ['76534985', 'ABREGU', 'HUAMAN', 'JOSE RENAN', 'HABITAT', '659051JAHEM9', '02/09/2026', '22/04/1998', 'M', 'ASISTENTE ADMINISTRATIVO', '2800', 'renan.abregu@mpfn.gob.pe', '962939689', 'JR. PEDRO BERMUDEZ 113', 'LIMA', 'LIMA', 'SAN MARTIN DE PORRES'],
+    ['45892134', 'QUISPE', 'RODRIGUEZ', 'CARLOS ALBERTO', 'SNP (ONP)', '', '', '15/08/1989', 'M', 'ESPECIALISTA LEGAL', '3500', 'carlos.quispe@mpfn.gob.pe', '987654321', 'AV. ABANCAY 491', 'LIMA', 'LIMA', 'LIMA'],
+    ['71234567', 'FLORES', 'MENDOZA', 'MARIA ELENA', 'SIN AFILIACION', '', '', '10/11/2001', 'F', 'ANALISTA', '2500', 'maria.flores@gmail.com', '912345678', 'CALLE LOS PINOS 245', 'LIMA', 'LIMA', 'MIRAFLORES']
+  ];
+
+  const headersHtml = headers.map(h => `<th style="background:#0f1f38;color:#ffffff;border:1px solid #ddd;padding:8px;font-family:Calibri;">${h}</th>`).join('');
+  const rowsHtml = sampleRows.map(row => {
+    const cells = row.map(c => `<td style="border:1px solid #ddd;padding:6px;font-family:Calibri;">${c}</td>`).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+
+  const excelHtml = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="utf-8"/><title>Plantilla Altas MPFN</title></head>
+    <body>
+      <table border="1">
+        <thead><tr>${headersHtml}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </body></html>
+  `;
+  downloadBlob(excelHtml, 'plantilla_altas_verificacion.xls', 'application/vnd.ms-excel;charset=utf-8;');
+}
+
+export async function downloadPlantillaConsultaSimple() {
+  try {
+    const res = await fetch('/api/plantilla-consulta-simple');
+    if (res.ok) {
+      const blob = await res.blob();
+      downloadBlob(blob, 'plantilla_consulta_simple.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return;
+    }
+  } catch (_) {}
+
+  // Fallback universal a descarga directa en formato Excel
+  const headers = ['DNI', 'APELLIDO_PATERNO', 'APELLIDO_MATERNO', 'NOMBRES'];
+  const sampleRows = [
+    ['76534985', 'ABREGU', 'HUAMAN', 'JOSE RENAN'],
+    ['45892134', 'QUISPE', 'RODRIGUEZ', 'CARLOS ALBERTO'],
+    ['71234567', 'FLORES', 'MENDOZA', 'MARIA ELENA']
+  ];
+
+  const headersHtml = headers.map(h => `<th style="background:#0f1f38;color:#ffffff;border:1px solid #ddd;padding:8px;font-family:Calibri;">${h}</th>`).join('');
+  const rowsHtml = sampleRows.map(row => {
+    const cells = row.map(c => `<td style="border:1px solid #ddd;padding:6px;font-family:Calibri;">${c}</td>`).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+
+  const excelHtml = `
+    <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+    <head><meta charset="utf-8"/><title>Plantilla Consulta Simple MPFN</title></head>
+    <body>
+      <table border="1">
+        <thead><tr>${headersHtml}</tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </body></html>
+  `;
+  downloadBlob(excelHtml, 'plantilla_consulta_simple.xls', 'application/vnd.ms-excel;charset=utf-8;');
+}

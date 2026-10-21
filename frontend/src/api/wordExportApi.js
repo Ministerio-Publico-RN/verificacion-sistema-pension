@@ -224,7 +224,7 @@ function yieldToEventLoop() {
   });
 }
 
-export async function exportCierreAltasWord(workers, onProgress) {
+export async function exportCierreAltasWord(workers, onProgress, filenamePrefix = "reporte_cierre_altas") {
   if (!workers || workers.length === 0) {
     throw new Error('No hay trabajadores para exportar.');
   }
@@ -357,7 +357,7 @@ export async function exportCierreAltasWord(workers, onProgress) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   downloadBlob(
     docBlob,
-    `reporte_cierre_altas_${timestamp}.docx`,
+    `${filenamePrefix || "reporte_cierre_altas"}_${timestamp}.docx`,
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   );
 }

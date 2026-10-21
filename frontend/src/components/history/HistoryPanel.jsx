@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, History, Trash2, PlayCircle, Eye, Loader2 } from 'lucide-react';
 import { listExecutions, deleteExecution } from '../../api/sigaApi';
 
-const TIPO_LABEL = { altas: 'Altas CAS', pea: 'PEA' };
+const TIPO_LABEL = { altas: 'Altas CAS', pea: 'PEA', consulta_simple: 'Consulta Simple SBS' };
 
 function formatFecha(iso) {
   if (!iso) return '-';

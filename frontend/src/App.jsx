@@ -10,6 +10,7 @@ import { ResultsStep } from './components/results/ResultsStep';
 import { WorkersTable } from './components/table/WorkersTable';
 import { SbsConfigModal } from './components/modals/SbsConfigModal';
 import { WorkerDetailModal } from './components/modals/WorkerDetailModal';
+import { SbsFichaModal } from './components/modals/SbsFichaModal';
 import { LogConsole } from './components/layout/LogConsole';
 import { useWorkers, evaluateWorkerSemaforo } from './hooks/useWorkers';
 import { useSbsStream } from './hooks/useSbsStream';
@@ -25,6 +26,7 @@ export function App() {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [selectedWorker, setSelectedWorker] = useState(null);
+  const [selectedFichaWorker, setSelectedFichaWorker] = useState(null);
   const [isExportingCierreAltas, setIsExportingCierreAltas] = useState(false);
   const [isExportingAfiliacion, setIsExportingAfiliacion] = useState(false);
   const [cierreAltasProgress, setCierreAltasProgress] = useState('');
@@ -87,7 +89,38 @@ export function App() {
 
   const startExecution = useCallback(async (tipo, archivos, workersData, name, meta) => {
     sbs.resetProgress();
-    setWorkersData(workersData, name, meta);
+    if (tipo === 'consulta_simple') {
+      setVisibleColumns({
+        num: true,
+        worker: true,
+        regimen: false,
+        previsional: false,
+        afiliacion: false,
+        cuspp: false,
+        sbs: true,
+        semaforo: true,
+        afpnet: false,
+        nacim: false,
+        cargo: false,
+        origen: false
+      });
+    } else {
+      setVisibleColumns({
+        num: true,
+        worker: true,
+        regimen: true,
+        previsional: true,
+        afiliacion: true,
+        cuspp: true,
+        sbs: true,
+        semaforo: true,
+        afpnet: false,
+        nacim: false,
+        cargo: false,
+        origen: false
+      });
+    }
+    setWorkersData(workersData, name, meta, tipo);
     setMode(tipo);
     setCurrentStep(2);
     try {
@@ -104,7 +137,8 @@ export function App() {
   }, [setWorkersData, addLog, sbs]);
 
   const handleDataLoaded = (data, name, meta) => {
-    startExecution('altas', [{ origen: null, filename: name, total: data.length }], data, name, meta);
+    const executionType = mode || 'altas';
+    startExecution(executionType, [{ origen: null, filename: name, total: data.length }], data, name, meta);
   };
 
   const handlePeaContinue = (combinedWorkers, archivosMeta) => {
@@ -144,7 +178,23 @@ export function App() {
     const full = await getExecution(execution.id);
     const name = (full.archivos || []).map(a => a.filename).filter(Boolean).join(' + ') || `Ejecución #${full.id}`;
     const loadedWorkers = full.workers || [];
-    setWorkersData(loadedWorkers, name, `${loadedWorkers.length} registros`);
+    if (full.tipo === 'consulta_simple') {
+      setVisibleColumns({
+        num: true,
+        worker: true,
+        regimen: false,
+        previsional: false,
+        afiliacion: false,
+        cuspp: false,
+        sbs: true,
+        semaforo: true,
+        afpnet: false,
+        nacim: false,
+        cargo: false,
+        origen: false
+      });
+    }
+    setWorkersData(loadedWorkers, name, `${loadedWorkers.length} registros`, full.tipo);
     setMode(full.tipo);
     setExecutionId(full.id);
     setIsHistoryOpen(false);
@@ -205,21 +255,24 @@ export function App() {
     }
     setIsExportingCierreAltas(true);
     setCierreAltasProgress(`0/${targetWorkers.length}`);
+    const isSimple = mode === 'consulta_simple';
+    const docTitle = isSimple ? 'Reporte Consulta Simple SBS' : 'Reporte Cierre de Altas';
+    const filePrefix = isSimple ? 'reporte_consulta_simple_sbs' : 'reporte_cierre_altas';
     addLog({
       id: Date.now(),
       time: new Date().toLocaleTimeString('es-PE', { hour12: false }),
-      message: `Iniciando generación de Reporte Cierre de Altas en Word para ${targetWorkers.length} trabajadores...`,
+      message: `Iniciando generación de ${docTitle} en Word para ${targetWorkers.length} personas...`,
       type: 'info'
     });
 
     try {
       await exportCierreAltasWord(targetWorkers, (current, total) => {
         setCierreAltasProgress(`${current}/${total}`);
-      });
+      }, filePrefix);
       addLog({
         id: Date.now(),
         time: new Date().toLocaleTimeString('es-PE', { hour12: false }),
-        message: `Reporte Cierre de Altas en Word descargado exitosamente para ${targetWorkers.length} trabajadores.`,
+        message: `${docTitle} en Word descargado exitosamente para ${targetWorkers.length} personas.`,
         type: 'success'
       });
     } catch (err) {
@@ -379,6 +432,7 @@ export function App() {
                   onClear={handleClearData}
                   fileName={fileName}
                   fileMeta={fileMeta}
+                  mode={mode}
                 />
                 {workers.length > 0 && (
                   <div className="step-nav-footer">
@@ -453,6 +507,8 @@ export function App() {
               failedCount={metrics.errores}
               inProgressDnis={sbs.inProgressDnis}
               attemptCounts={sbs.attemptCounts}
+              onOpenSbsFicha={setSelectedFichaWorker}
+              mode={mode}
             />
           </section>
         )}
@@ -488,6 +544,8 @@ export function App() {
               onRetryWorker={handleRetryWorker}
               onRetryFailed={handleRetryFailed}
               isRetryingFailed={sbs.status === 'running'}
+              onOpenSbsFicha={setSelectedFichaWorker}
+              mode={mode}
             />
           </section>
         )}
@@ -504,6 +562,11 @@ export function App() {
       <WorkerDetailModal
         worker={selectedWorker}
         onClose={() => setSelectedWorker(null)}
+      />
+
+      <SbsFichaModal
+        worker={selectedFichaWorker}
+        onClose={() => setSelectedFichaWorker(null)}
       />
 
       {historyPanel}

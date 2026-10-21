@@ -244,9 +244,30 @@ class SigaParser:
         is_pea_schema = 'CODI_AFPS_' in clean_raw or 'REGI_PENS_' in clean_raw
 
         # 2. Extraer Nombres y Apellidos
-        ape_pat = clean_raw.get('APE_PAT') or clean_raw.get('APELLIDO_PATERNO') or clean_raw.get('PATERNO') or clean_raw.get('APELLIDO_PAT') or ''
-        ape_mat = clean_raw.get('APE_MAT') or clean_raw.get('APELLIDO_MATERNO') or clean_raw.get('MATERNO') or clean_raw.get('APELLIDO_MAT') or ''
-        nom_emp = clean_raw.get('NOM_EMP') or clean_raw.get('NOMBRES') or clean_raw.get('NOMBRE_TRAB') or clean_raw.get('NOMBRE') or ''
+        ape_pat = (
+            clean_raw.get('APE_PAT') or 
+            clean_raw.get('APELLIDO_PATERNO') or 
+            clean_raw.get('APELLIDO PATERNO') or 
+            clean_raw.get('PATERNO') or 
+            clean_raw.get('APELLIDO_PAT') or 
+            clean_raw.get('PRIMER_APELLIDO') or 
+            clean_raw.get('PRIMER APELLIDO') or ''
+        )
+        ape_mat = (
+            clean_raw.get('APE_MAT') or 
+            clean_raw.get('APELLIDO_MATERNO') or 
+            clean_raw.get('APELLIDO MATERNO') or 
+            clean_raw.get('MATERNO') or 
+            clean_raw.get('APELLIDO_MAT') or 
+            clean_raw.get('SEGUNDO_APELLIDO') or 
+            clean_raw.get('SEGUNDO APELLIDO') or ''
+        )
+        nom_emp = (
+            clean_raw.get('NOM_EMP') or 
+            clean_raw.get('NOMBRES') or 
+            clean_raw.get('NOMBRE_TRAB') or 
+            clean_raw.get('NOMBRE') or ''
+        )
         nombre_completo = clean_raw.get('NOMBRE_COMPLETO') or clean_raw.get('APELLIDOS_NOMBRES') or clean_raw.get('APELLIDOS_Y_NOMBRES') or clean_raw.get('TRABAJADOR') or clean_raw.get('NOMB_CORT_') or ''
 
         # Manejar formato AFPNET positional (COL_2=Paterno, COL_3=Materno, COL_4=Nombres)
