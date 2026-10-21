@@ -1940,15 +1940,16 @@ body {
 
 .mpfn-mode-select-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(260px, 1fr));
+  grid-template-columns: repeat(3, minmax(240px, 1fr));
   gap: 1.5rem;
   width: 100%;
-  max-width: 780px;
+  max-width: 1060px;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 860px) {
   .mpfn-mode-select-grid {
     grid-template-columns: 1fr;
+    max-width: 480px;
   }
 }
 

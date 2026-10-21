@@ -213,7 +213,7 @@ export function App() {
   }, [setWorkersData, sbs]);
 
   const handleExport = (format) => {
-    exportVisibleReport(format, filteredWorkers.length > 0 ? filteredWorkers : workers, visibleColumns);
+    exportVisibleReport(format, filteredWorkers.length > 0 ? filteredWorkers : workers, visibleColumns, mode);
     addLog({
       id: Date.now(),
       time: new Date().toLocaleTimeString('es-PE', { hour12: false }),

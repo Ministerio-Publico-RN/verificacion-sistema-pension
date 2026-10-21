@@ -60,6 +60,7 @@ try {
             --name VerificacionPrevisional-MPFN `
             --onefile `
             --console `
+            --icon "app_icon.ico" `
             --add-data "web;web" `
             --add-data "docs;docs" `
             --add-data "docs/templates/Carga_Masiva_Ejemplo_Empl.xls;docs/templates" `

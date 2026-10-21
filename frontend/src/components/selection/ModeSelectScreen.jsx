@@ -65,7 +65,7 @@ export function ModeSelectScreen({ onSelectMode }) {
           </div>
           <h3>Consulta Simple SBS</h3>
           <p className="mpfn-mode-card-desc">
-            Consulta rápida en SBS con Excel de 4 columnas (DNI y Nombres). No requiere datos del SIGA ni cotejo de observaciones.
+            Consulta masiva en la SBS con solo DNI y nombres, sin comparaciones con el SIGA.
           </p>
           <span className="mpfn-mode-card-cta">
             Continuar <ArrowRight size={15} />
