@@ -22,9 +22,19 @@ from playwright.sync_api import sync_playwright
 try:
     from siga_parser import clean_mojibake
     from paths import data_path
+    from name_splitter import (
+        build_name_candidates,
+        build_surname_candidates,
+        should_escalate_name_search,
+    )
 except ImportError:
     from src.siga_parser import clean_mojibake
     from src.paths import data_path
+    from src.name_splitter import (
+        build_name_candidates,
+        build_surname_candidates,
+        should_escalate_name_search,
+    )
 
 SBS_URL = "https://servicios.sbs.gob.pe/ReporteSituacionPrevisional/Afil_Consulta.aspx"
 
@@ -500,12 +510,175 @@ class SBSWorkerThread(threading.Thread):
         except Exception as e:
             print(f"[SBS Worker {self.worker_id}] Advertencia al pulsar botón Buscar: {e}")
 
-    def _execute_query(self, params, retry_count=0):
+    def _execute_query(self, params):
+        """
+        Orquesta la consulta SBS con búsqueda progresiva de nombres y apellidos:
+        1. Envía siempre el campo Segundo Nombre vacío (es opcional en la SBS).
+        2. Intenta primero con la primera palabra del nombre (o el primer nombre
+           ya verificado anteriormente). Si SBS confirma 'No se encontraron resultados',
+           escala progresivamente a 1ª+2ª, 1ª+2ª+3ª... saltando partículas incompletas
+           (DE, DEL, LA, etc.) cuando aplica.
+        3. Si el registro tenía apellidos ambiguos sin resolver en mpfn_maestras
+           (o sufijo de casada/viudez), intenta la partición alternativa de apellidos.
+        4. Al hallar coincidencia, adjunta 'resolved_identity' para persistir la
+           separación correcta en verificacion.db y mpfn_maestras.
+        """
+        t_total = time.time()
+        dni = str(params.get('dni', '') or '').strip()
+        orig_pat = str(params.get('ape_paterno', '') or '').strip()
+        orig_mat = str(params.get('ape_materno', '') or '').strip()
+        orig_pri = str(params.get('primer_nombre', '') or '').strip()
+        orig_seg = str(params.get('segundo_nombre', '') or '').strip()
+        nombres_full = str(params.get('nombres', '') or '').strip() or f"{orig_pri} {orig_seg}".strip()
+
+        allow_escalation = should_escalate_name_search(
+            mode=params.get('mode'),
+            previsiona_siga=params.get('previsiona_siga', ''),
+            regimen_siga=params.get('regimen_siga', ''),
+            cuspp_siga=params.get('cuspp_siga', ''),
+            nombres=nombres_full,
+        )
+
+        raw_name_cands = build_name_candidates(
+            nombres_full,
+            primer_nombre_hint=orig_pri,
+            allow_escalation=allow_escalation,
+        )
+        # Deduplicar por versión sanitizada preservando el texto legible para BD
+        name_candidates = []
+        seen_names = set()
+        for raw_n in raw_name_cands:
+            san_n = sanitize_sbs_name(raw_n)
+            if san_n not in seen_names:
+                seen_names.add(san_n)
+                name_candidates.append((raw_n.strip().upper(), san_n))
+        if not name_candidates:
+            name_candidates = [(orig_pri.upper(), sanitize_sbs_name(orig_pri))]
+
+        raw_surname_cands = build_surname_candidates(
+            orig_pat,
+            orig_mat,
+            apellidos_raw=params.get('apellidos_raw', ''),
+            is_ambiguous=bool(params.get('apellidos_ambiguo')),
+            allow_married_fallback=allow_escalation,
+        )
+        surname_candidates = []
+        seen_surnames = set()
+        for raw_p, raw_m in raw_surname_cands:
+            san_p = sanitize_sbs_name(raw_p)
+            san_m = sanitize_sbs_name(raw_m)
+            key = (san_p, san_m)
+            if san_p and key not in seen_surnames:
+                seen_surnames.add(key)
+                surname_candidates.append((raw_p.strip().upper(), raw_m.strip().upper(), san_p, san_m))
+        if not surname_candidates:
+            surname_candidates = [(orig_pat.upper(), orig_mat.upper(), sanitize_sbs_name(orig_pat), sanitize_sbs_name(orig_mat))]
+
+        attempts_used = 0
+        last_res = None
+        orig_pat_san = sanitize_sbs_name(orig_pat)
+        orig_mat_san = sanitize_sbs_name(orig_mat)
+        orig_pri_san = sanitize_sbs_name(orig_pri)
+
+        for raw_p, raw_m, san_p, san_m in surname_candidates:
+            for raw_n, san_n in name_candidates:
+                if self.interrupted or not self.running:
+                    return {
+                        'afiliado_spp': None,
+                        'afp': 'CANCELADO',
+                        'cuspp': '-',
+                        'fecha_afiliacion': '-',
+                        'situacion': 'CANCELADO',
+                        'estado_sbs': 'CANCELADO',
+                        'mensaje': 'Verificación detenida por el usuario.',
+                        'tiempo_seg': round(time.time() - t_total, 2),
+                        'worker_id': self.worker_id
+                    }
+
+                if attempts_used > 0:
+                    # Breve pausa entre variantes para evitar disparos en ráfaga al WAF
+                    time.sleep(random.uniform(0.4, 0.8))
+
+                attempts_used += 1
+                attempt_params = {
+                    'dni': dni,
+                    'ape_paterno': san_p,
+                    'ape_materno': san_m,
+                    'primer_nombre': san_n,
+                    'segundo_nombre': ''
+                }
+                res = self._execute_single_query(attempt_params, retry_count=0)
+                last_res = res
+
+                estado = res.get('estado_sbs')
+                if estado == 'ENCONTRADO':
+                    # Calcular el segundo_nombre restante preservando el nombre completo sin truncar
+                    full_clean = nombres_full.strip().upper()
+                    rem_seg = ''
+                    if full_clean.startswith(raw_n) and len(full_clean) > len(raw_n):
+                        rem_seg = full_clean[len(raw_n):].strip()
+                    elif full_clean != raw_n:
+                        # Comparar por palabras cuando difieren tildes
+                        full_words = full_clean.split()
+                        used_count = len(raw_n.split())
+                        if len(full_words) > used_count:
+                            rem_seg = ' '.join(full_words[used_count:])
+
+                    changed = (
+                        san_p != orig_pat_san
+                        or san_m != orig_mat_san
+                        or san_n != orig_pri_san
+                    )
+                    res['tiempo_seg'] = round(time.time() - t_total, 2)
+                    res['resolved_identity'] = {
+                        'ape_paterno': raw_p,
+                        'ape_materno': raw_m,
+                        'primer_nombre': raw_n,
+                        'segundo_nombre': rem_seg,
+                        'nombres': full_clean or raw_n,
+                        'changed': changed,
+                        'attempts_used': attempts_used,
+                    }
+                    if attempts_used > 1:
+                        print(
+                            f"[SBS Worker {self.worker_id}] DNI {dni} encontrado en intento #{attempts_used} "
+                            f"con ({raw_p} | {raw_m} | {raw_n})."
+                        )
+                    return res
+
+                if estado != 'NO REGISTRADO':
+                    res['tiempo_seg'] = round(time.time() - t_total, 2)
+                    return res
+
+                if len(surname_candidates) * len(name_candidates) > attempts_used:
+                    print(
+                        f"[SBS Worker {self.worker_id}] DNI {dni}: sin resultados con "
+                        f"({san_p} | {san_m} | {san_n}), probando siguiente variante..."
+                    )
+
+        if last_res is not None:
+            last_res['tiempo_seg'] = round(time.time() - t_total, 2)
+            return last_res
+
+        return {
+            'afiliado_spp': False,
+            'afp': 'NO REGISTRADO',
+            'cuspp': '-',
+            'fecha_afiliacion': '-',
+            'situacion': 'NO FIGURA EN SPP',
+            'fecha_devengue': 'No hay datos',
+            'fecha_consulta': datetime.now().strftime('%d/%m/%Y %H:%M:%S'),
+            'estado_sbs': 'NO REGISTRADO',
+            'mensaje': 'No se encontraron resultados en el SPP (Verificar en AFPNET)',
+            'tiempo_seg': round(time.time() - t_total, 2),
+            'worker_id': self.worker_id
+        }
+
+    def _execute_single_query(self, params, retry_count=0):
         dni = params.get('dni', '').strip()
         ape_pat = sanitize_sbs_name(params.get('ape_paterno', ''))
         ape_mat = sanitize_sbs_name(params.get('ape_materno', ''))
         primer_nom = sanitize_sbs_name(params.get('primer_nombre', ''))
-        segundo_nom = sanitize_sbs_name(params.get('segundo_nombre', ''))
 
         max_retries = getattr(self.manager, 'max_retries', 25) if self.manager else 25
 
@@ -548,12 +721,12 @@ class SBSWorkerThread(threading.Thread):
         if self.is_imperva_blocked():
             if retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
 
         if not self.is_browser_alive():
             if retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
             return {
                 'afiliado_spp': None,
                 'afp': 'VENTANA CERRADA',
@@ -593,7 +766,7 @@ class SBSWorkerThread(threading.Thread):
 
             if self.is_imperva_blocked() and retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
 
             # 3. Limpiar cualquier texto de respuesta o mensaje residual del trabajador previo
             try:
@@ -604,13 +777,13 @@ class SBSWorkerThread(threading.Thread):
             except Exception:
                 pass
 
-            # 4. Llenar formulario con datos del trabajador actual
+            # 4. Llenar formulario con datos del trabajador actual (Segundo Nombre siempre vacío: es opcional en SBS)
             self.page.select_option("#ctl00_ContentPlaceHolder1_cboTipoDoc", "00", timeout=6000) # DNI
             self.page.fill("#ctl00_ContentPlaceHolder1_txtNumeroDoc", dni, timeout=6000)
             self.page.fill("#ctl00_ContentPlaceHolder1_txtAp_pat", ape_pat, timeout=6000)
             self.page.fill("#ctl00_ContentPlaceHolder1_txtAp_mat", ape_mat, timeout=6000)
             self.page.fill("#ctl00_ContentPlaceHolder1_txtPri_nom", primer_nom, timeout=6000)
-            self.page.fill("#ctl00_ContentPlaceHolder1_txtSeg_nom", segundo_nom or "", timeout=6000)
+            self.page.fill("#ctl00_ContentPlaceHolder1_txtSeg_nom", "", timeout=6000)
 
             # Esperar brevemente a que reCAPTCHA esté listo en conexiones lentas o PCs con menor CPU
             try:
@@ -692,7 +865,7 @@ class SBSWorkerThread(threading.Thread):
             # Si saltó captcha o consulta sospechosa, activar la estrategia de enfriamiento
             if (self.is_imperva_blocked() or "Error: La consulta es sospechosa" in body_text) and retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
 
             # PRIORIDAD 1: Identificar AFP y extraer datos si el trabajador está afiliado
             afp_detectada = None
@@ -772,7 +945,7 @@ class SBSWorkerThread(threading.Thread):
             # (reto de captcha o simple latencia del portal): reintentar antes de darlo por fallido
             if retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
             return {
                 'afiliado_spp': None,
                 'afp': 'RETO RECAPTCHA',
@@ -809,7 +982,7 @@ class SBSWorkerThread(threading.Thread):
                 self.close_browser()
                 if retry_count < max_retries:
                     self.handle_security_block(dni)
-                    return self._execute_query(params, retry_count=retry_count + 1)
+                    return self._execute_single_query(params, retry_count=retry_count + 1)
                 return {
                     'afiliado_spp': None,
                     'afp': 'VENTANA CERRADA',
@@ -830,7 +1003,7 @@ class SBSWorkerThread(threading.Thread):
                     self.close_browser()
                 if retry_count < max_retries:
                     self.handle_security_block(dni)
-                    return self._execute_query(params, retry_count=retry_count + 1)
+                    return self._execute_single_query(params, retry_count=retry_count + 1)
                 return {
                     'afiliado_spp': None,
                     'afp': 'TIMEOUT SBS',
@@ -851,7 +1024,7 @@ class SBSWorkerThread(threading.Thread):
 
             if retry_count < max_retries:
                 self.handle_security_block(dni)
-                return self._execute_query(params, retry_count=retry_count + 1)
+                return self._execute_single_query(params, retry_count=retry_count + 1)
 
             return {
                 'afiliado_spp': None,
@@ -1049,17 +1222,20 @@ class SBSServiceManager:
         with self._lock:
             return dict(self.attempt_status)
 
-    def query_worker(self, dni, ape_pat, ape_mat, primer_nom, segundo_nom=""):
+    def query_worker(self, dni, ape_pat, ape_mat, primer_nom, segundo_nom="", extra_params=None):
         res_queue = queue.Queue()
+        payload = {
+            'dni': dni,
+            'ape_paterno': ape_pat,
+            'ape_materno': ape_mat,
+            'primer_nombre': primer_nom,
+            'segundo_nombre': segundo_nom
+        }
+        if isinstance(extra_params, dict):
+            payload.update(extra_params)
         self.task_queue.put({
             'action': 'query',
-            'params': {
-                'dni': dni,
-                'ape_paterno': ape_pat,
-                'ape_materno': ape_mat,
-                'primer_nombre': primer_nom,
-                'segundo_nombre': segundo_nom
-            },
+            'params': payload,
             'result_queue': res_queue
         })
         # Debe cubrir el peor caso de la cadena completa de reintentos internos

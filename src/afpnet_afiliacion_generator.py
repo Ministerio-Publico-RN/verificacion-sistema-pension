@@ -226,12 +226,18 @@ def generate_afiliacion_excel(workers, output_path=None):
     for col_idx, h in enumerate(headers):
         s0.write(0, col_idx, str(h) if h is not None else '')
 
-    # Fila 2 (índice 1) en adelante: Registros de trabajadores
+    # Fila 2 (índice 1) en adelante: Registros de trabajadores (DNI y códigos como texto '@' para preservar ceros iniciales)
+    text_style = xlwt.easyxf(num_format_str='@')
+    text_cols = {0, 1, 7, 8, 9, 10, 12, 14, 17}
     for row_idx, w in enumerate(workers):
         target_row = 1 + row_idx
         row_cells = worker_to_row(w)
         for col_idx, val in enumerate(row_cells):
-            s0.write(target_row, col_idx, str(val) if val is not None else '')
+            cell_str = str(val) if val is not None else ''
+            if col_idx in text_cols:
+                s0.write(target_row, col_idx, cell_str, text_style)
+            else:
+                s0.write(target_row, col_idx, cell_str)
 
     # 5. Copiar las otras 4 hojas de referencia tal cual están en la plantilla original
     for sheet_idx in range(1, rb.nsheets):

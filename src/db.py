@@ -52,6 +52,17 @@ def init_db():
             )
         ''')
         conn.execute('CREATE INDEX IF NOT EXISTS idx_execw_execution ON execution_workers(execution_id)')
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS verified_names (
+                dni TEXT PRIMARY KEY,
+                ape_paterno TEXT NOT NULL DEFAULT '',
+                ape_materno TEXT NOT NULL DEFAULT '',
+                primer_nombre TEXT NOT NULL DEFAULT '',
+                segundo_nombre TEXT NOT NULL DEFAULT '',
+                nombres TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            )
+        ''')
         conn.commit()
 
 
@@ -187,4 +198,66 @@ def delete_execution(execution_id):
         conn = _get_conn()
         conn.execute('DELETE FROM execution_workers WHERE execution_id = ?', (execution_id,))
         conn.execute('DELETE FROM executions WHERE id = ?', (execution_id,))
+        conn.commit()
+
+
+def get_verified_names_map(dnis):
+    """Recupera separaciones de apellidos/nombres ya confirmadas por SBS en corridas previas."""
+    clean = [str(d).strip().zfill(8) if str(d).strip().isdigit() and len(str(d).strip()) < 8 else str(d).strip() for d in (dnis or []) if d]
+    clean = sorted(set(clean))
+    if not clean:
+        return {}
+    result = {}
+    with _lock:
+        conn = _get_conn()
+        # Consultar en bloques de 500 para respetar el límite de parámetros de SQLite
+        for i in range(0, len(clean), 500):
+            chunk = clean[i:i + 500]
+            placeholders = ','.join(['?'] * len(chunk))
+            rows = conn.execute(
+                f'SELECT dni, ape_paterno, ape_materno, primer_nombre, segundo_nombre, nombres FROM verified_names WHERE dni IN ({placeholders})',
+                chunk
+            ).fetchall()
+            for r in rows:
+                result[r['dni']] = {
+                    'ape_paterno': r['ape_paterno'],
+                    'ape_materno': r['ape_materno'],
+                    'primer_nombre': r['primer_nombre'],
+                    'segundo_nombre': r['segundo_nombre'],
+                    'nombres': r['nombres']
+                }
+    return result
+
+
+def upsert_verified_name(dni, ape_paterno, ape_materno, primer_nombre, segundo_nombre, nombres):
+    """Persiste la separación exacta de apellidos y nombres que arrojó coincidencia en SBS."""
+    dni_str = str(dni or '').strip()
+    if dni_str.isdigit() and len(dni_str) < 8:
+        dni_str = dni_str.zfill(8)
+    if not dni_str or not ape_paterno:
+        return
+    with _lock:
+        conn = _get_conn()
+        conn.execute(
+            '''
+            INSERT INTO verified_names (dni, ape_paterno, ape_materno, primer_nombre, segundo_nombre, nombres, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(dni) DO UPDATE SET
+                ape_paterno = excluded.ape_paterno,
+                ape_materno = excluded.ape_materno,
+                primer_nombre = excluded.primer_nombre,
+                segundo_nombre = excluded.segundo_nombre,
+                nombres = excluded.nombres,
+                updated_at = excluded.updated_at
+            ''',
+            (
+                dni_str,
+                (ape_paterno or '').strip().upper(),
+                (ape_materno or '').strip().upper(),
+                (primer_nombre or '').strip().upper(),
+                (segundo_nombre or '').strip().upper(),
+                (nombres or '').strip().upper(),
+                _now()
+            )
+        )
         conn.commit()

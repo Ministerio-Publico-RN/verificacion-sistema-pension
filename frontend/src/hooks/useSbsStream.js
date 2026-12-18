@@ -212,13 +212,25 @@ export function useSbsStream({ onWorkerUpdate, onLog }) {
           const pct = Math.round((completed / total) * 100);
           setProgress({ current: completed, total, percent: pct });
 
-          onWorkerUpdate?.(dni, {
+          const workerPatch = {
             sbs_resultado: sbsRes,
             sbs_consultado: sbsRes?.estado_sbs !== 'CANCELADO'
-          });
+          };
+          const ri = sbsRes?.estado_sbs === 'ENCONTRADO' ? sbsRes.resolved_identity : null;
+          if (ri) {
+            if (ri.ape_paterno) workerPatch.ape_paterno = ri.ape_paterno;
+            if (ri.ape_materno !== undefined) workerPatch.ape_materno = ri.ape_materno;
+            if (ri.primer_nombre) workerPatch.primer_nombre = ri.primer_nombre;
+            if (ri.segundo_nombre !== undefined) workerPatch.segundo_nombre = ri.segundo_nombre;
+            if (ri.nombres) workerPatch.nombres = ri.nombres;
+            workerPatch.apellidos_ambiguo = false;
+            workerPatch.apellidos_fuente = 'sbs_verificado';
+          }
+          onWorkerUpdate?.(dni, workerPatch);
 
           const afpText = sbsRes?.afp || (sbsRes?.afiliado_spp ? 'ENCONTRADO' : 'NO REGISTRADO');
-          appendLog(`[OK]${tag} DNI ${dni} -> ${afpText} (${sbsRes?.tiempo_seg || 0}s)`, 'success');
+          const syncNote = sbsRes?.maestras_actualizado ? ' [BD actualizada]' : '';
+          appendLog(`[OK]${tag} DNI ${dni} -> ${afpText} (${sbsRes?.tiempo_seg || 0}s)${syncNote}`, 'success');
         } catch (err) {
           completed++;
           setProgress({ current: completed, total, percent: Math.round((completed / total) * 100) });

@@ -30,6 +30,12 @@ jobs:
 
       - name: Compilar frontend y empaquetar .exe
         shell: pwsh
+        env:
+          MAESTRAS_DB_HOST: ${{ secrets.MAESTRAS_DB_HOST }}
+          MAESTRAS_DB_PORT: ${{ secrets.MAESTRAS_DB_PORT }}
+          MAESTRAS_DB_DATABASE: ${{ secrets.MAESTRAS_DB_DATABASE }}
+          MAESTRAS_DB_USERNAME: ${{ secrets.MAESTRAS_DB_USERNAME }}
+          MAESTRAS_DB_PASSWORD: ${{ secrets.MAESTRAS_DB_PASSWORD }}
         run: ./scripts/build_exe.ps1
 
       - name: Subir artefacto del build

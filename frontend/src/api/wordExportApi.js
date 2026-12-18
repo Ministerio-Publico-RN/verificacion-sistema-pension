@@ -1,6 +1,6 @@
 import { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType } from 'docx';
 import html2canvas from 'html2canvas';
-import { downloadBlob } from './exportApi';
+import { downloadBlob, formatDniString } from './exportApi';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -152,7 +152,7 @@ export function generateSbsFichaHtml(worker) {
             <tr>
               <td style="text-align:left; color:#2174e5;">N° de Documento</td>
               <td>
-                <span style="display:inline-block; width:220px; padding:4px 8px; border:1px solid #cbd5e1; border-radius:3px; background:#f1f5f9; font-weight:bold; color:#1e293b;">${escapeHtml(worker.dni || '')}</span>
+                <span style="display:inline-block; width:220px; padding:4px 8px; border:1px solid #cbd5e1; border-radius:3px; background:#f1f5f9; font-weight:bold; color:#1e293b;">${escapeHtml(formatDniString(worker.dni))}</span>
               </td>
             </tr>
             <tr>
@@ -302,7 +302,7 @@ export async function exportCierreAltasWord(workers, onProgress, filenamePrefix 
               color: '2563EB'
             }),
             new TextRun({
-              text: `${worker.dni || '-'}`,
+              text: `${formatDniString(worker.dni) || '-'}`,
               bold: true,
               size: 20,
               font: 'Calibri',

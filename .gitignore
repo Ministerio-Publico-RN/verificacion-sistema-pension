@@ -6,6 +6,8 @@ __pycache__/
 # Logs y temporales
 *.log
 .env
+maestras_config.json
+src/maestras_runtime.json
 .DS_Store
 Thumbs.db
 .tempmediaStorage/

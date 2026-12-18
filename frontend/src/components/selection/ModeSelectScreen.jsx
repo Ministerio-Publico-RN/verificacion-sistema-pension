@@ -39,11 +39,11 @@ export function ModeSelectScreen({ onSelectMode }) {
           </div>
           <h3>Verificación de PEA</h3>
           <p className="mpfn-mode-card-desc">
-            Carga los 4 reportes de la planilla PEA: Pensionistas, Nombrados (276), CAS (1057) y Contratados (728).
+            Carga los 3 reportes de la planilla PEA activa: Nombrados (276), CAS (1057) y Contratados (728).
           </p>
           <div className="mpfn-mode-card-stats">
             <span className="mpfn-stat-chip">
-              <Users size={12} /> <strong>~20,000</strong>&nbsp;trabajadores
+              <Users size={12} /> <strong>~19,500</strong>&nbsp;trabajadores
             </span>
             <span className="mpfn-stat-chip">
               <Clock size={12} /> <strong>~45&nbsp;h</strong>&nbsp;estimadas

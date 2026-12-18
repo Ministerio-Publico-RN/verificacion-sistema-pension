@@ -143,7 +143,7 @@ export function App() {
 
   const handlePeaContinue = (combinedWorkers, archivosMeta) => {
     const name = archivosMeta.map(a => a.origen).join(' + ');
-    const meta = `${combinedWorkers.length} registros (${archivosMeta.length} de 4 planillas)`;
+    const meta = `${combinedWorkers.length} registros (${archivosMeta.length} de 3 planillas)`;
     startExecution('pea', archivosMeta, combinedWorkers, name, meta);
   };
 
@@ -212,8 +212,8 @@ export function App() {
     setCurrentStep(isCompleted ? 3 : 2);
   }, [setWorkersData, sbs]);
 
-  const handleExport = (format) => {
-    exportVisibleReport(format, filteredWorkers.length > 0 ? filteredWorkers : workers, visibleColumns, mode);
+  const handleExport = async (format) => {
+    await exportVisibleReport(format, filteredWorkers.length > 0 ? filteredWorkers : workers, visibleColumns, mode);
     addLog({
       id: Date.now(),
       time: new Date().toLocaleTimeString('es-PE', { hour12: false }),
@@ -304,15 +304,27 @@ export function App() {
       if (sbsRes && !sbsRes.fecha_consulta) {
         sbsRes.fecha_consulta = new Date().toLocaleString('es-PE', { hour12: false });
       }
-      updateWorker(worker.dni, {
+      const workerPatch = {
         sbs_resultado: sbsRes,
         sbs_consultado: sbsRes?.estado_sbs !== 'CANCELADO'
-      });
+      };
+      const ri = sbsRes?.estado_sbs === 'ENCONTRADO' ? sbsRes.resolved_identity : null;
+      if (ri) {
+        if (ri.ape_paterno) workerPatch.ape_paterno = ri.ape_paterno;
+        if (ri.ape_materno !== undefined) workerPatch.ape_materno = ri.ape_materno;
+        if (ri.primer_nombre) workerPatch.primer_nombre = ri.primer_nombre;
+        if (ri.segundo_nombre !== undefined) workerPatch.segundo_nombre = ri.segundo_nombre;
+        if (ri.nombres) workerPatch.nombres = ri.nombres;
+        workerPatch.apellidos_ambiguo = false;
+        workerPatch.apellidos_fuente = 'sbs_verificado';
+      }
+      updateWorker(worker.dni, workerPatch);
       const afpText = sbsRes?.afp || (sbsRes?.afiliado_spp ? 'ENCONTRADO' : 'NO REGISTRADO');
+      const syncNote = sbsRes?.maestras_actualizado ? ' [BD actualizada]' : '';
       addLog({
         id: Date.now(),
         time: new Date().toLocaleTimeString('es-PE', { hour12: false }),
-        message: `[REINTENTO OK] DNI ${worker.dni} -> ${afpText}`,
+        message: `[REINTENTO OK] DNI ${worker.dni} -> ${afpText}${syncNote}`,
         type: 'success'
       });
     } catch (err) {

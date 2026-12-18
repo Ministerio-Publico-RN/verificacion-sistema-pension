@@ -4,7 +4,6 @@ import { uploadSigaFile } from '../../api/sigaApi';
 import { IncompatibleFileModal } from '../modals/IncompatibleFileModal';
 
 const CATEGORIES = [
-  { code: 'PENSIONISTAS', label: 'Pensionistas' },
   { code: 'NOMBRADOS', label: 'Nombrados (276)' },
   { code: 'CAS', label: 'CAS (1057)' },
   { code: 'CONTRATADOS', label: 'Contratados (728)' }

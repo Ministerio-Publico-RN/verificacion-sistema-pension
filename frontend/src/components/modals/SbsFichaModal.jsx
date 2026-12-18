@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { X, Download, FileText, Image as ImageIcon, ChevronDown } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
+import { formatDniString } from '../../api/exportApi';
 
 export function SbsFichaModal({ worker, onClose }) {
   if (!worker) return null;
@@ -29,7 +30,8 @@ export function SbsFichaModal({ worker, onClose }) {
   // Formatear nombres y apellidos para la presentación
   const apePat = worker.ape_paterno || worker.paterno || '';
   const apeMat = worker.ape_materno || worker.materno || '';
-  const nombres = worker.nombres || worker.primer_nombre ? `${worker.primer_nombre || ''} ${worker.segundo_nombre || ''}`.trim() : (worker.apellidos_nombres || '');
+  const nombres = worker.nombres || `${worker.primer_nombre || ''} ${worker.segundo_nombre || ''}`.trim() || (worker.apellidos_nombres || '');
+  const dniFormatted = formatDniString(worker.dni);
 
   // Formatear nombre de AFP en minúsculas con inicial mayúscula si corresponde
   const rawAfp = sbs.afp || '';
@@ -66,7 +68,7 @@ export function SbsFichaModal({ worker, onClose }) {
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
       
       pdf.addImage(imgData, 'PNG', margin, 36, imgWidth, imgHeight);
-      pdf.save(`ficha_sbs_${worker.dni}.pdf`);
+      pdf.save(`ficha_sbs_${dniFormatted}.pdf`);
     } catch (err) {
       console.error('Error al generar PDF de ficha SBS:', err);
       alert('Hubo un error al generar el archivo PDF.');
@@ -90,7 +92,7 @@ export function SbsFichaModal({ worker, onClose }) {
         logging: false
       });
       const link = document.createElement('a');
-      link.download = `ficha_sbs_${worker.dni}.png`;
+      link.download = `ficha_sbs_${dniFormatted}.png`;
       link.href = canvas.toDataURL('image/png');
       link.click();
     } catch (err) {
@@ -202,7 +204,7 @@ export function SbsFichaModal({ worker, onClose }) {
               Portal Oficial SBS
             </span>
             <span style={{ fontSize: '11px', color: '#64748b' }}>
-              DNI: <strong>{worker.dni}</strong> — {apePat} {apeMat}, {nombres}
+              DNI: <strong>{dniFormatted}</strong> — {apePat} {apeMat}, {nombres}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -479,7 +481,7 @@ export function SbsFichaModal({ worker, onClose }) {
                     <tr>
                       <td style={{ textAlign: 'left', color: '#2174e5' }}>N° de Documento</td>
                       <td>
-                        <input type="text" readOnly value={worker.dni} style={{ width: '220px', padding: '4px 8px', border: '1px solid #cbd5e1', borderRadius: '3px', background: '#f1f5f9', fontWeight: 'bold', color: '#1e293b' }} />
+                        <input type="text" readOnly value={dniFormatted} style={{ width: '220px', padding: '4px 8px', border: '1px solid #cbd5e1', borderRadius: '3px', background: '#f1f5f9', fontWeight: 'bold', color: '#1e293b' }} />
                       </td>
                     </tr>
                     <tr>

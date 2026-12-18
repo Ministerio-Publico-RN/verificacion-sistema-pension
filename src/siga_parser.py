@@ -10,6 +10,15 @@ import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 
+try:
+    from name_splitter import split_apellidos_inteligente
+    import maestras_db
+    import db as local_db
+except ImportError:
+    from src.name_splitter import split_apellidos_inteligente
+    from src import maestras_db
+    from src import db as local_db
+
 MOJIBAKE_MAP = {
     '┴': 'Á',
     '╔': 'É',
@@ -223,14 +232,16 @@ class SigaParser:
         ]
         for c in dni_candidates:
             if c in clean_raw and clean_raw[c]:
-                val = re.sub(r'\D', '', clean_raw[c])
-                if 6 <= len(val) <= 9:
+                raw_dni = re.sub(r'\.0+$', '', clean_raw[c].strip())
+                val = re.sub(r'\D', '', raw_dni)
+                if 5 <= len(val) <= 9:
                     dni = val.zfill(8) if len(val) < 8 else val
                     break
 
         if not dni:
             for val in clean_raw.values():
-                digits = re.sub(r'\D', '', val)
+                raw_dni = re.sub(r'\.0+$', '', val.strip())
+                digits = re.sub(r'\D', '', raw_dni)
                 if len(digits) == 8:
                     dni = digits
                     break
@@ -239,7 +250,7 @@ class SigaParser:
         if not dni:
             return None
 
-        # Esquema "Planilla PEA" (Pensionistas/Nombrados/CAS/Contratados): trae REGI_PENS_/CODI_AFPS_
+        # Esquema "Planilla PEA" (Nombrados/CAS/Contratados): trae REGI_PENS_/CODI_AFPS_
         # con códigos en vez de texto libre, y el esquema de Altas nunca tiene estas columnas.
         is_pea_schema = 'CODI_AFPS_' in clean_raw or 'REGI_PENS_' in clean_raw
 
@@ -277,14 +288,17 @@ class SigaParser:
                 ape_mat = clean_raw.get('COL_3', '')
                 nom_emp = clean_raw.get('COL_4', '')
 
-        # Si vino en campo 'NOMBRE' único (ej: "ABREGU HUAMAN, JOSE RENAN" o "RAMOS LUPU LUIS ALBERTO")
+        # Si vino en campo 'NOMBRE' / 'NOMB_CORT_' único (ej: "DE LA CRUZ VARGAS, JOSE RENAN")
+        apellidos_fuente = 'archivo'
+        apellidos_ambiguo = False
+        apellidos_raw = ''
         if not ape_pat and (nombre_completo or nom_emp):
+            apellidos_fuente = 'heuristica'
             target_name = nombre_completo if nombre_completo else nom_emp
             if ',' in target_name:
                 parts = target_name.split(',', 1)
-                apellidos = parts[0].strip().split()
-                ape_pat = apellidos[0] if len(apellidos) > 0 else ''
-                ape_mat = " ".join(apellidos[1:]) if len(apellidos) > 1 else ''
+                apellidos_raw = clean_mojibake(parts[0].strip())
+                ape_pat, ape_mat, apellidos_ambiguo = split_apellidos_inteligente(apellidos_raw)
                 nom_emp = parts[1].strip()
             else:
                 words = target_name.strip().split()
@@ -293,7 +307,9 @@ class SigaParser:
                 elif len(words) == 3:
                     ape_pat, ape_mat, nom_emp = words[0], words[1], words[2]
                 elif len(words) >= 4:
+                    apellidos_raw = clean_mojibake(" ".join(words[:2]))
                     ape_pat, ape_mat, nom_emp = words[0], words[1], " ".join(words[2:])
+                    apellidos_ambiguo = True
 
         ape_pat = clean_mojibake(ape_pat)
         ape_mat = clean_mojibake(ape_mat)
@@ -459,6 +475,9 @@ class SigaParser:
             'nombres': nom_emp,
             'primer_nombre': primer_nombre,
             'segundo_nombre': segundo_nombre,
+            'apellidos_fuente': apellidos_fuente,
+            'apellidos_ambiguo': apellidos_ambiguo,
+            'apellidos_raw': apellidos_raw,
             'fecha_nacimiento': fecha_nac,
             'email': email.strip(),
             'celular': celular.strip(),
@@ -724,23 +743,93 @@ class SigaParser:
         return records
 
     @staticmethod
+    def _enrich_records_from_dbs(records):
+        """
+        Paso 1 (enriquecimiento en lote al cargar la matriz):
+        1. Para registros cuyos apellidos vinieron juntos en una sola columna y tienen
+           más de 2 palabras, consulta en una sola query a PostgreSQL 'mpfn_maestras'
+           para obtener ape_pat_pe, ape_mat_pe y nom_emp_pe separados oficialmente.
+        2. También aplica separaciones ya confirmadas por SBS en la tabla local
+           'verified_names' (verificacion.db), incluyendo el primer_nombre exacto ganador.
+        """
+        if not records:
+            return records
+
+        # 1. Identificar DNIs con apellidos juntos de >2 palabras para consulta en lote a mpfn_maestras
+        dnis_compuestos = [
+            r['dni'] for r in records
+            if r.get('apellidos_fuente') == 'heuristica'
+            and len((r.get('apellidos_raw') or '').split()) > 2
+            and r.get('dni')
+        ]
+
+        maestras_map = {}
+        if dnis_compuestos:
+            maestras_map = maestras_db.lookup_trabajadores_by_dnis(dnis_compuestos)
+            if maestras_map:
+                print(f"[SigaParser] mpfn_maestras resolvió {len(maestras_map)}/{len(set(dnis_compuestos))} apellidos compuestos.")
+
+        # 2. Recuperar nombres/apellidos previamente confirmados contra SBS (SQLite local)
+        try:
+            verified_map = local_db.get_verified_names_map([r['dni'] for r in records if r.get('dni')])
+        except Exception:
+            verified_map = {}
+
+        for r in records:
+            dni = r.get('dni')
+            if not dni:
+                continue
+
+            # Capa 1: Aplicar apellidos separados desde mpfn_maestras
+            m = maestras_map.get(dni)
+            if m:
+                if m.get('ape_paterno'):
+                    r['ape_paterno'] = clean_mojibake(m['ape_paterno'])
+                if m.get('ape_materno') is not None:
+                    r['ape_materno'] = clean_mojibake(m['ape_materno'])
+                if m.get('nombres') and (not r.get('nombres') or len(m['nombres']) > len(r['nombres'])):
+                    r['nombres'] = clean_mojibake(m['nombres'])
+                    nom_parts = r['nombres'].strip().split()
+                    r['primer_nombre'] = nom_parts[0] if nom_parts else ''
+                    r['segundo_nombre'] = ' '.join(nom_parts[1:]) if len(nom_parts) > 1 else ''
+                r['apellidos_fuente'] = 'mpfn_maestras'
+                r['apellidos_ambiguo'] = False
+
+            # Capa previa confirmada por SBS: sobrescribe si ya existe confirmación previa
+            v = verified_map.get(dni)
+            if v:
+                if v.get('ape_paterno') and r.get('apellidos_fuente') != 'archivo':
+                    r['ape_paterno'] = v['ape_paterno']
+                    r['ape_materno'] = v.get('ape_materno', '')
+                    r['apellidos_fuente'] = 'sbs_verificado'
+                    r['apellidos_ambiguo'] = False
+                if v.get('primer_nombre'):
+                    r['primer_nombre'] = v['primer_nombre']
+                    r['segundo_nombre'] = v.get('segundo_nombre', '')
+                if v.get('nombres') and not r.get('nombres'):
+                    r['nombres'] = v['nombres']
+
+        return records
+
+    @staticmethod
     def parse_file(filepath, origen=None):
         """
         Punto de entrada universal para procesar nóminas de trabajadores
         en formatos .DBF, .XLSX, .XLS, .CSV y .TXT
 
         `origen` (opcional) etiqueta cada registro con la planilla de origen
-        (ej. 'PENSIONISTAS', 'NOMBRADOS', 'CAS', 'CONTRATADOS') cuando se
+        (ej. 'NOMBRADOS', 'CAS', 'CONTRATADOS') cuando se
         combinan varios archivos en una sola verificación de la PEA.
         """
         ext = os.path.splitext(filepath)[1].lower()
         if ext == '.dbf':
-            return SigaParser.read_dbf(filepath, origen=origen)
+            records = SigaParser.read_dbf(filepath, origen=origen)
         elif ext == '.xlsx':
-            return SigaParser._read_xlsx(filepath, origen=origen)
+            records = SigaParser._read_xlsx(filepath, origen=origen)
         elif ext == '.xls':
-            return SigaParser._read_xls(filepath, origen=origen)
+            records = SigaParser._read_xls(filepath, origen=origen)
         elif ext in ['.csv', '.txt']:
-            return SigaParser._read_csv(filepath, origen=origen)
+            records = SigaParser._read_csv(filepath, origen=origen)
         else:
             raise ValueError(f"Extensión de archivo no soportada actualmente: {ext}. Formatos permitidos: .DBF, .XLSX, .XLS, .CSV")
+        return SigaParser._enrich_records_from_dbs(records)

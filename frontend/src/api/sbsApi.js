@@ -25,6 +25,14 @@ export async function verifyWorkerSBS(worker, executionId = null) {
       ape_materno: worker.ape_materno || '',
       primer_nombre: worker.primer_nombre || '',
       segundo_nombre: worker.segundo_nombre || '',
+      nombres: worker.nombres || '',
+      apellidos_ambiguo: Boolean(worker.apellidos_ambiguo),
+      apellidos_raw: worker.apellidos_raw || '',
+      apellidos_fuente: worker.apellidos_fuente || '',
+      mode: worker.mode || '',
+      previsiona_siga: worker.previsiona_siga || '',
+      regimen_siga: worker.regimen_siga || '',
+      cuspp_siga: worker.cuspp_siga || '',
       execution_id: executionId || undefined
     })
   });

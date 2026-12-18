@@ -233,7 +233,7 @@ export function IncompatibleFileModal({ isOpen, onClose, filename = '', errorDet
               <div style={{ background: 'rgba(197, 160, 89, 0.08)', borderRadius: '8px', padding: '0.85rem 1rem', border: '1px solid rgba(197, 160, 89, 0.25)' }}>
                 <h5 style={{ margin: '0 0 0.4rem 0', color: '#c5a059', fontSize: '0.875rem' }}>💡 Cambios requeridos para archivos de la PEA:</h5>
                 <ol style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.825rem', color: '#cccccc', lineHeight: '1.5' }}>
-                  <li>Asegúrese de cargar el reporte correspondiente a cada categoría: <strong>Pensionistas</strong>, <strong>Nombrados (276)</strong>, <strong>CAS (1057)</strong> o <strong>Contratados (728)</strong>.</li>
+                  <li>Asegúrese de cargar el reporte correspondiente a cada categoría activa: <strong>Nombrados (276)</strong>, <strong>CAS (1057)</strong> o <strong>Contratados (728)</strong>.</li>
                   <li>El archivo debe incluir indispensablemente las columnas <code>REGI_PENS_</code> y <code>CODI_AFPS_</code> tal como las exporta el módulo de planillas del SIGA.</li>
                 </ol>
               </div>

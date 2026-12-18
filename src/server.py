@@ -32,6 +32,8 @@ DOCS_DIR = resource_path('docs')
 from siga_parser import SigaParser
 from sbs_service import get_sbs_service
 from afpnet_service import AfpnetParser, AfpnetGenerator, get_afpnet_service
+import maestras_db
+import excel_exporter
 import db
 import updater
 
@@ -135,6 +137,8 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             self.handle_execution_status(int(re.match(r'^/api/executions/(\d+)/status$', path).group(1)))
         elif path == '/api/afpnet/export-afiliacion':
             self.handle_afpnet_export_afiliacion()
+        elif path == '/api/export-xlsx':
+            self.handle_export_xlsx()
         elif path == '/api/app/apply-update':
             self.handle_apply_update()
         elif path == '/api/app/finalize-update':
@@ -257,18 +261,70 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             primer_nom = params.get('primer_nombre', '')
             segundo_nom = params.get('segundo_nombre', '')
             execution_id = params.get('execution_id')
+            extra_params = {
+                'nombres': params.get('nombres', ''),
+                'apellidos_ambiguo': bool(params.get('apellidos_ambiguo', False)),
+                'apellidos_raw': params.get('apellidos_raw', ''),
+                'apellidos_fuente': params.get('apellidos_fuente', ''),
+                'mode': params.get('mode', ''),
+                'previsiona_siga': params.get('previsiona_siga', ''),
+                'regimen_siga': params.get('regimen_siga', ''),
+                'cuspp_siga': params.get('cuspp_siga', ''),
+            }
 
             sbs = get_sbs_service()
-            result = sbs.query_worker(dni, ape_pat, ape_mat, primer_nom, segundo_nom)
+            result = sbs.query_worker(dni, ape_pat, ape_mat, primer_nom, segundo_nom, extra_params=extra_params)
             if isinstance(result, dict) and not result.get('fecha_consulta'):
                 result['fecha_consulta'] = datetime.now().strftime('%d/%m/%Y %H:%M:%S')
+
+            resolved = result.get('resolved_identity') if isinstance(result, dict) else None
+            fue_encontrado = isinstance(result, dict) and result.get('estado_sbs') == 'ENCONTRADO'
+
+            # Si la consulta SBS tuvo éxito, persistir apellidos y nombres correctamente separados
+            # tanto en la BD local (verified_names + execution_workers) como en mpfn_maestras.
+            if fue_encontrado and resolved and dni:
+                try:
+                    db.upsert_verified_name(
+                        dni,
+                        resolved.get('ape_paterno', ''),
+                        resolved.get('ape_materno', ''),
+                        resolved.get('primer_nombre', ''),
+                        resolved.get('segundo_nombre', ''),
+                        resolved.get('nombres', '')
+                    )
+                except Exception:
+                    pass
+                try:
+                    maestras_updated = maestras_db.update_trabajador_nombres(
+                        dni,
+                        resolved.get('ape_paterno', ''),
+                        resolved.get('ape_materno', ''),
+                        resolved.get('nombres', '')
+                    )
+                    result['maestras_actualizado'] = maestras_updated
+                except Exception:
+                    result['maestras_actualizado'] = False
 
             if execution_id and dni:
                 try:
                     # Una consulta CANCELADA (detenida a mitad de camino) no cuenta como
                     # consultada: debe quedar pendiente para la próxima "Continuar ejecución".
                     fue_cancelada = result.get('estado_sbs') == 'CANCELADO'
-                    db.merge_worker(execution_id, dni, {'sbs_resultado': result, 'sbs_consultado': not fue_cancelada})
+                    merge_payload = {'sbs_resultado': result, 'sbs_consultado': not fue_cancelada}
+                    if fue_encontrado and resolved:
+                        if resolved.get('ape_paterno'):
+                            merge_payload['ape_paterno'] = resolved['ape_paterno']
+                        if resolved.get('ape_materno') is not None:
+                            merge_payload['ape_materno'] = resolved['ape_materno']
+                        if resolved.get('primer_nombre'):
+                            merge_payload['primer_nombre'] = resolved['primer_nombre']
+                        if resolved.get('segundo_nombre') is not None:
+                            merge_payload['segundo_nombre'] = resolved['segundo_nombre']
+                        if resolved.get('nombres'):
+                            merge_payload['nombres'] = resolved['nombres']
+                        merge_payload['apellidos_ambiguo'] = False
+                        merge_payload['apellidos_fuente'] = 'sbs_verificado'
+                    db.merge_worker(execution_id, dni, merge_payload)
                 except Exception:
                     pass
 
@@ -483,6 +539,35 @@ class AppRequestHandler(SimpleHTTPRequestHandler):
             self.wfile.write(content)
         except Exception as e:
             self.send_json({'error': f"Error al descargar plantilla: {str(e)}"}, status=500)
+
+    def handle_export_xlsx(self):
+        """Genera y descarga un archivo Excel nativo (.xlsx) preservando ceros iniciales en DNI/CUSPP"""
+        try:
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(content_length).decode('utf-8') if content_length > 0 else '{}'
+            params = json.loads(body) if body else {}
+            workers = params.get('workers') or []
+            visible_columns = params.get('visibleColumns') or {}
+            mode = params.get('mode')
+
+            if not workers:
+                self.send_json({'error': 'No hay registros para exportar.'}, status=400)
+                return
+
+            xlsx_bytes = excel_exporter.generate_report_xlsx(workers, visible_columns=visible_columns, mode=mode)
+            timestamp = datetime.now().strftime('%Y-%m-%dT%H-%M-%S')
+            file_base = 'consulta_simple_sbs' if mode == 'consulta_simple' else 'reporte_previsional'
+            filename = f"{file_base}_{timestamp}.xlsx"
+
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
+            self.send_header('Content-Length', str(len(xlsx_bytes)))
+            self.send_header('Access-Control-Allow-Origin', '*')
+            self.end_headers()
+            self.wfile.write(xlsx_bytes)
+        except Exception as e:
+            self.send_json({'error': f"Error al generar reporte Excel (.xlsx): {str(e)}"}, status=500)
 
     def handle_afpnet_export_afiliacion(self):
         """Genera y descarga el archivo oficial de Afiliación Masiva en formato Carga_Masiva_Ejemplo_Empl.xls"""

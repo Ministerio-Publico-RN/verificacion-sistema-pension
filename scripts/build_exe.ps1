@@ -1,4 +1,4 @@
-# Compila el frontend y empaqueta el backend + frontend en un unico .exe portable
+﻿# Compila el frontend y empaqueta el backend + frontend en un unico .exe portable
 # (Windows) usando PyInstaller. Chromium NO se incluye en el .exe: se descarga una
 # sola vez, la primera vez que se ejecuta el programa (ver src/browser_bootstrap.py).
 #
@@ -48,28 +48,73 @@ Write-Host "== 2/3 Instalando dependencias de Python para el build ==" -Foregrou
 # que reintentar arregle -- ver el mensaje de error al final del script.
 $pipArgs = @('--default-timeout=120', '--retries', '8')
 Invoke-Step "  - Actualizando pip" { python -m pip install --upgrade pip @pipArgs }
-Invoke-Step "  - Instalando requirements.txt (playwright, openpyxl, xlrd, xlwt, xlutils)" { python -m pip install @pipArgs -r "$root/requirements.txt" }
+Invoke-Step "  - Instalando requirements.txt (playwright, openpyxl, xlrd, xlwt, xlutils, pg8000)" { python -m pip install @pipArgs -r "$root/requirements.txt" }
 Invoke-Step "  - Instalando pyinstaller" { python -m pip install @pipArgs pyinstaller }
 
 Push-Location $root
+$runtimeCfgPath = Join-Path $root "src/maestras_runtime.json"
+$createdRuntimeCfg = $false
 try {
+    # Si hay variables MAESTRAS_DB_* (GitHub Secrets en CI) o .env local, generar config empaquetada temporalmente
+    $envVals = @{}
+    $dotenvPath = Join-Path $root ".env"
+    if (Test-Path $dotenvPath) {
+        Get-Content $dotenvPath | ForEach-Object {
+            $line = $_.Trim()
+            if ($line -and -not $line.StartsWith('#') -and $line.Contains('=')) {
+                $parts = $line.Split('=', 2)
+                $envVals[$parts[0].Trim()] = $parts[1].Trim().Trim('"').Trim("'")
+            }
+        }
+    }
+    $dbHost = if ($env:MAESTRAS_DB_HOST) { $env:MAESTRAS_DB_HOST } elseif ($envVals['MAESTRAS_DB_HOST']) { $envVals['MAESTRAS_DB_HOST'] } else { '' }
+    $dbPort = if ($env:MAESTRAS_DB_PORT) { $env:MAESTRAS_DB_PORT } elseif ($envVals['MAESTRAS_DB_PORT']) { $envVals['MAESTRAS_DB_PORT'] } else { '5432' }
+    $dbName = if ($env:MAESTRAS_DB_DATABASE) { $env:MAESTRAS_DB_DATABASE } elseif ($envVals['MAESTRAS_DB_DATABASE']) { $envVals['MAESTRAS_DB_DATABASE'] } else { 'mpfn_maestras' }
+    $dbUser = if ($env:MAESTRAS_DB_USERNAME) { $env:MAESTRAS_DB_USERNAME } elseif ($envVals['MAESTRAS_DB_USERNAME']) { $envVals['MAESTRAS_DB_USERNAME'] } else { '' }
+    $dbPass = if ($env:MAESTRAS_DB_PASSWORD) { $env:MAESTRAS_DB_PASSWORD } elseif ($envVals['MAESTRAS_DB_PASSWORD']) { $envVals['MAESTRAS_DB_PASSWORD'] } else { '' }
+
+    $pyiArgs = @(
+        "-m", "PyInstaller", "--noconfirm", "--clean",
+        "--name", "VerificacionPrevisional-MPFN",
+        "--onefile",
+        "--console",
+        "--icon", "app_icon.ico",
+        "--add-data", "web;web",
+        "--add-data", "docs;docs",
+        "--add-data", "docs/templates/Carga_Masiva_Ejemplo_Empl.xls;docs/templates",
+        "--add-data", "src/ubigeos_afpnet.json;src",
+        "--collect-all", "playwright",
+        "--collect-all", "pg8000",
+        "--hidden-import", "scramp",
+        "--hidden-import", "asn1crypto",
+        "--hidden-import", "dateutil",
+        "--paths", "src"
+    )
+
+    if ($dbHost -and $dbUser) {
+        @{
+            host     = $dbHost
+            port     = [int]$dbPort
+            database = $dbName
+            user     = $dbUser
+            password = $dbPass
+        } | ConvertTo-Json | Set-Content -Path $runtimeCfgPath -Encoding UTF8
+        $createdRuntimeCfg = $true
+        $pyiArgs += @("--add-data", "src/maestras_runtime.json;src")
+        Write-Host "  - Configuracion mpfn_maestras empaquetada para el ejecutable." -ForegroundColor DarkGray
+    }
+
+    $pyiArgs += "src/server.py"
+
     # Se invoca como modulo de Python (no como "pyinstaller" suelto) para que
     # funcione aunque la carpeta Scripts de Python no este en el PATH.
     Invoke-Step "== 3/3 Empaquetando ejecutable con PyInstaller ==" {
-        python -m PyInstaller --noconfirm --clean `
-            --name VerificacionPrevisional-MPFN `
-            --onefile `
-            --console `
-            --icon "app_icon.ico" `
-            --add-data "web;web" `
-            --add-data "docs;docs" `
-            --add-data "docs/templates/Carga_Masiva_Ejemplo_Empl.xls;docs/templates" `
-            --add-data "src/ubigeos_afpnet.json;src" `
-            --collect-all playwright `
-            --paths src `
-            src/server.py
+        & python @pyiArgs
     }
 } finally {
+    if ($createdRuntimeCfg -and (Test-Path $runtimeCfgPath)) {
+        Remove-Item -Path $runtimeCfgPath -Force -ErrorAction SilentlyContinue
+    }
     Pop-Location
 }
 
