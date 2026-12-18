@@ -1,6 +1,7 @@
 import { Document, Packer, Paragraph, TextRun, ImageRun, AlignmentType } from 'docx';
 import html2canvas from 'html2canvas';
 import { downloadBlob, formatDniString } from './exportApi';
+import { resolveRegimenLaboral } from '../hooks/useWorkers';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -275,40 +276,61 @@ export async function exportCierreAltasWord(workers, onProgress, filenamePrefix 
       const imgWidth = 605;
       const imgHeight = Math.round(605 * (canvas.height / canvas.width));
 
-      // Nombre y DNI en la misma línea, con salto de página cada 2 trabajadores
+      // Nombre, DNI y Régimen Laboral en la misma línea, con salto de página cada 2 trabajadores
+      const regLaboral = resolveRegimenLaboral(worker);
+      const headerRuns = [
+        new TextRun({
+          text: `Nombre: `,
+          bold: true,
+          size: 20, // ~10pt
+          font: 'Calibri',
+          color: '0F172A'
+        }),
+        new TextRun({
+          text: `${workerName}   —   `,
+          bold: true,
+          size: 20,
+          font: 'Calibri',
+          color: '0F172A'
+        }),
+        new TextRun({
+          text: `DNI: `,
+          bold: true,
+          size: 20,
+          font: 'Calibri',
+          color: '2563EB'
+        }),
+        new TextRun({
+          text: `${formatDniString(worker.dni) || '-'}`,
+          bold: true,
+          size: 20,
+          font: 'Calibri',
+          color: '2563EB'
+        })
+      ];
+      if (regLaboral) {
+        headerRuns.push(
+          new TextRun({
+            text: `   —   Rég. Laboral: `,
+            bold: true,
+            size: 20,
+            font: 'Calibri',
+            color: '475569'
+          }),
+          new TextRun({
+            text: regLaboral,
+            bold: true,
+            size: 20,
+            font: 'Calibri',
+            color: '0F172A'
+          })
+        );
+      }
+
       children.push(
         new Paragraph({
           pageBreakBefore: (i > 0 && i % 2 === 0),
-          children: [
-            new TextRun({
-              text: `Nombre: `,
-              bold: true,
-              size: 20, // ~10pt
-              font: 'Calibri',
-              color: '0F172A'
-            }),
-            new TextRun({
-              text: `${workerName}   —   `,
-              bold: true,
-              size: 20,
-              font: 'Calibri',
-              color: '0F172A'
-            }),
-            new TextRun({
-              text: `DNI: `,
-              bold: true,
-              size: 20,
-              font: 'Calibri',
-              color: '2563EB'
-            }),
-            new TextRun({
-              text: `${formatDniString(worker.dni) || '-'}`,
-              bold: true,
-              size: 20,
-              font: 'Calibri',
-              color: '2563EB'
-            })
-          ],
+          children: headerRuns,
           spacing: { before: (i % 2 === 0) ? 0 : 80, after: 30 }
         }),
         new Paragraph({

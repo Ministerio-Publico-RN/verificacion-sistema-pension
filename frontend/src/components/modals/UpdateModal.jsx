@@ -74,9 +74,14 @@ export function UpdateModal({ isOpen, onClose }) {
   const handleFinalize = async (relaunch = false) => {
     setStatus('closing');
     try {
-      await finalizeAppUpdate({ relaunch });
+      const res = await finalizeAppUpdate({ relaunch });
+      if (res && res.success === false) {
+        setErrorMsg(res.message || 'No se pudo completar la actualización.');
+        setStatus('error');
+        return;
+      }
     } catch {
-      // El backend cierra el proceso
+      // El backend puede cerrar la conexión justo al salir
     }
     setTimeout(() => {
       try {

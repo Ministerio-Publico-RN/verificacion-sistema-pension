@@ -65,6 +65,7 @@ export function WorkersTable({
             <tr>
               {visibleColumns.num !== false && <th className="col-num">#</th>}
               {visibleColumns.worker !== false && <th className="col-worker">Trabajador / DNI <SigaTag /></th>}
+              {visibleColumns.regimen_laboral !== false && <th className="col-regimen-laboral">Régimen Laboral <SigaTag /></th>}
               {visibleColumns.regimen !== false && <th className="col-regimen">Regimen previsional <SigaTag /></th>}
               {visibleColumns.previsional !== false && <th className="col-previsional">Previsiona <SigaTag /></th>}
               {visibleColumns.afiliacion !== false && <th className="col-afiliacion">Fecha Afiliación <SigaTag /></th>}

@@ -20,6 +20,47 @@ function normalizeCuspp(c) {
 
 const AFP_NAMES = ['INTEGRA', 'PRIMA', 'PROFUTURO', 'HABITAT'];
 
+const REGIMEN_LABORAL_MAP = {
+  PUB: 'D.L. 276',
+  '276': 'D.L. 276',
+  'DL.276': 'D.L. 276',
+  'DL 276': 'D.L. 276',
+  'D.L. 276': 'D.L. 276',
+  NOMBRADOS: 'D.L. 276',
+  PRI: 'D.L. 728',
+  '728': 'D.L. 728',
+  'DL.728': 'D.L. 728',
+  'DL 728': 'D.L. 728',
+  'D.L. 728': 'D.L. 728',
+  CONTRATADOS: 'D.L. 728',
+  CAS: 'D.L. 1057 (CAS)',
+  '1057': 'D.L. 1057 (CAS)',
+  'DL.1057': 'D.L. 1057 (CAS)',
+  'DL 1057': 'D.L. 1057 (CAS)',
+  'D.L. 1057': 'D.L. 1057 (CAS)'
+};
+
+export function resolveRegimenLaboral(w) {
+  if (!w) return '';
+  const raw = w.raw_data && typeof w.raw_data === 'object' ? w.raw_data : {};
+  const candidate = String(
+    w.regimen_laboral ||
+    raw.DESC_REGL_ ||
+    raw.REGIMEN_LABORAL ||
+    raw['REGIMEN LABORAL'] ||
+    raw.REG_LABORAL ||
+    raw.REGI_LABO_ ||
+    raw.REGI_LABO ||
+    raw.DESC_CORT_REGIMEN ||
+    ''
+  ).trim();
+  if (candidate) {
+    return REGIMEN_LABORAL_MAP[candidate.toUpperCase()] || candidate;
+  }
+  const origen = String(w.origen_planilla || '').trim().toUpperCase();
+  return REGIMEN_LABORAL_MAP[origen] || '';
+}
+
 /**
  * Deriva Régimen (SPP/SNP/Especial) y Previsional (AFP específica u ONP) a partir
  * de los campos del padrón SIGA, para mostrarlos en columnas separadas sin mezclarlos.

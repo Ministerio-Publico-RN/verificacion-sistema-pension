@@ -1,7 +1,7 @@
 /**
  * Generador y exportador de reportes en el cliente respetando las columnas visibles
  */
-import { splitRegimenPrevisional } from '../hooks/useWorkers';
+import { splitRegimenPrevisional, resolveRegimenLaboral } from '../hooks/useWorkers';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -58,6 +58,7 @@ export async function exportVisibleReport(format = 'xlsx', workers = [], visible
       { key: 'nombres', label: 'NOMBRES', get: (w) => extractNames(w).nombres },
       { key: 'ape_paterno', label: 'APELLIDO PATERNO', get: (w) => extractNames(w).apePat },
       { key: 'ape_materno', label: 'APELLIDO MATERNO', get: (w) => extractNames(w).apeMat },
+      { key: 'regimen_laboral', label: 'REGIMEN LABORAL', get: (w) => resolveRegimenLaboral(w) || '-' },
       { key: 'cuspp_sbs', label: 'CUSP (SBS)', isText: true, get: (w) => w.sbs_resultado?.cuspp || '-' },
       { key: 'afp_sbs', label: 'AFP (SBS)', get: (w) => w.sbs_resultado?.afp || (w.sbs_resultado ? 'NO REGISTRADO' : 'SIN CONSULTAR') },
       { key: 'fec_afil_sbs', label: 'FECHA DE AFILIACIÓN (SBS)', get: (w) => w.sbs_resultado?.fecha_afiliacion || '-' },
@@ -69,6 +70,7 @@ export async function exportVisibleReport(format = 'xlsx', workers = [], visible
       { key: 'num', label: 'N°', get: (w) => w.num ?? '' },
       { key: 'dni', label: 'DNI', isText: true, get: (w) => formatDniString(w.dni) },
       { key: 'worker', label: 'APELLIDOS Y NOMBRES', get: (w) => w.apellidos_nombres || w.nombre_completo || '' },
+      { key: 'regimen_laboral', label: 'REGIMEN LABORAL', get: (w) => resolveRegimenLaboral(w) },
       { key: 'regimen', label: 'REGIMEN SIGA', get: (w) => splitRegimenPrevisional(w).regimen || '' },
       { key: 'previsional', label: 'PREVISIONAL SIGA', get: (w) => splitRegimenPrevisional(w).previsional || '' },
       { key: 'afiliacion', label: 'FECHA AFILIACION SIGA', get: (w) => w.afiliacion_siga || '' },

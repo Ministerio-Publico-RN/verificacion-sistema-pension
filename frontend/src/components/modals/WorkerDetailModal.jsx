@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { X, User, Landmark, Building, CheckCircle2, AlertTriangle, ShieldCheck, FileText } from 'lucide-react';
-import { splitRegimenPrevisional } from '../../hooks/useWorkers';
+import { splitRegimenPrevisional, resolveRegimenLaboral } from '../../hooks/useWorkers';
 import { SbsFichaModal } from './SbsFichaModal';
 
 export function WorkerDetailModal({ worker, onClose }) {
@@ -11,6 +11,7 @@ export function WorkerDetailModal({ worker, onClose }) {
   const afpnet = worker.afpnet_resultado;
   const isSimple = worker.mode === 'consulta_simple';
   const { regimen, previsional } = splitRegimenPrevisional(worker);
+  const regimenLaboral = resolveRegimenLaboral(worker);
 
   return (
     <div className="mpfn-modal-backdrop" onClick={onClose}>
@@ -40,6 +41,7 @@ export function WorkerDetailModal({ worker, onClose }) {
               <div><strong>Nombres:</strong> {worker.nombres || worker.primer_nombre || '-'}</div>
               <div><strong>Apellido Paterno:</strong> {worker.ape_paterno || '-'}</div>
               <div><strong>Apellido Materno:</strong> {worker.ape_materno || '-'}</div>
+              <div><strong>Régimen Laboral:</strong> {regimenLaboral || 'No especificado'}</div>
               {!isSimple && (
                 <>
                   <div><strong>Régimen:</strong> {regimen || 'No especificado'}</div>

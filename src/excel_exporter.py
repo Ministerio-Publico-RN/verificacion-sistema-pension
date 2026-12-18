@@ -10,9 +10,9 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
 try:
-    from siga_parser import split_regimen_previsional
+    from siga_parser import split_regimen_previsional, normalize_regimen_laboral
 except ImportError:
-    from src.siga_parser import split_regimen_previsional
+    from src.siga_parser import split_regimen_previsional, normalize_regimen_laboral
 
 TEXT_COLUMN_KEYS = {'dni', 'cuspp', 'cuspp_sbs', 'celular'}
 
@@ -68,6 +68,22 @@ def _resolve_regimen_previsional(w):
     return split_regimen_previsional(w.get('previsiona_siga') or '')
 
 
+def _resolve_regimen_laboral(w):
+    raw = w.get('raw_data') if isinstance(w.get('raw_data'), dict) else {}
+    candidate = (
+        w.get('regimen_laboral')
+        or raw.get('DESC_REGL_')
+        or raw.get('REGIMEN_LABORAL')
+        or raw.get('REGIMEN LABORAL')
+        or raw.get('REG_LABORAL')
+        or raw.get('REGI_LABO_')
+        or raw.get('REGI_LABO')
+        or raw.get('DESC_CORT_REGIMEN')
+        or ''
+    )
+    return normalize_regimen_laboral(candidate, origen=w.get('origen_planilla'))
+
+
 def _build_columns(mode, visible_columns):
     is_simple = mode == 'consulta_simple'
     if is_simple:
@@ -76,6 +92,7 @@ def _build_columns(mode, visible_columns):
             ('nombres', 'NOMBRES', lambda w, idx: _extract_names(w)[2]),
             ('ape_paterno', 'APELLIDO PATERNO', lambda w, idx: _extract_names(w)[0]),
             ('ape_materno', 'APELLIDO MATERNO', lambda w, idx: _extract_names(w)[1]),
+            ('regimen_laboral', 'REGIMEN LABORAL', lambda w, idx: _resolve_regimen_laboral(w) or '-'),
             ('cuspp_sbs', 'CUSP (SBS)', lambda w, idx: str((w.get('sbs_resultado') or {}).get('cuspp') or '-')),
             ('afp_sbs', 'AFP (SBS)', lambda w, idx: str((w.get('sbs_resultado') or {}).get('afp') or ('NO REGISTRADO' if w.get('sbs_resultado') else 'SIN CONSULTAR'))),
             ('fec_afil_sbs', 'FECHA DE AFILIACIÓN (SBS)', lambda w, idx: str((w.get('sbs_resultado') or {}).get('fecha_afiliacion') or '-')),
@@ -87,6 +104,7 @@ def _build_columns(mode, visible_columns):
         ('num', 'N°', lambda w, idx: w.get('num') if w.get('num') is not None else idx),
         ('dni', 'DNI', lambda w, idx: format_dni_str(w.get('dni'))),
         ('worker', 'APELLIDOS Y NOMBRES', lambda w, idx: str(w.get('apellidos_nombres') or w.get('nombre_completo') or '')),
+        ('regimen_laboral', 'REGIMEN LABORAL', lambda w, idx: _resolve_regimen_laboral(w)),
         ('regimen', 'REGIMEN SIGA', lambda w, idx: _resolve_regimen_previsional(w)[0]),
         ('previsional', 'PREVISIONAL SIGA', lambda w, idx: _resolve_regimen_previsional(w)[1]),
         ('afiliacion', 'FECHA AFILIACION SIGA', lambda w, idx: str(w.get('afiliacion_siga') or '')),

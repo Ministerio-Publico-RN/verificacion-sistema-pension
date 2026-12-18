@@ -39,6 +39,7 @@ export function App() {
   const [visibleColumns, setVisibleColumns] = useState({
     num: true,
     worker: true,
+    regimen_laboral: true,
     regimen: true,
     previsional: true,
     afiliacion: true,
@@ -93,6 +94,7 @@ export function App() {
       setVisibleColumns({
         num: true,
         worker: true,
+        regimen_laboral: false,
         regimen: false,
         previsional: false,
         afiliacion: false,
@@ -108,6 +110,7 @@ export function App() {
       setVisibleColumns({
         num: true,
         worker: true,
+        regimen_laboral: true,
         regimen: true,
         previsional: true,
         afiliacion: true,
@@ -182,6 +185,7 @@ export function App() {
       setVisibleColumns({
         num: true,
         worker: true,
+        regimen_laboral: false,
         regimen: false,
         previsional: false,
         afiliacion: false,

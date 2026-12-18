@@ -9,7 +9,10 @@ import sqlite3
 import threading
 from datetime import datetime
 
-from paths import data_path
+try:
+    from paths import data_path
+except ImportError:
+    from src.paths import data_path
 
 DATA_DIR = data_path('data')
 DB_PATH = os.path.join(DATA_DIR, 'verificacion.db')

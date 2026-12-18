@@ -161,7 +161,7 @@ def lookup_trabajadores_by_dnis(dnis):
         query_dnis = list({d for d in clean_dnis} | {d.lstrip('0') for d in clean_dnis if d.startswith('0')})
         cur.execute(
             """
-            SELECT dni, ape_pat_pe, ape_mat_pe, nom_emp_pe
+            SELECT dni, ape_pat_pe, ape_mat_pe, nom_emp_pe, desc_cort_regimen
             FROM trabajadores
             WHERE dni = ANY(%s)
             """,
@@ -174,11 +174,13 @@ def lookup_trabajadores_by_dnis(dnis):
             pat = (row[1] or '').strip()
             mat = (row[2] or '').strip()
             nom = (row[3] or '').strip()
-            if dni_val and (pat or mat):
+            reg_lab = (row[4] or '').strip()
+            if dni_val and (pat or mat or reg_lab):
                 result[dni_val] = {
                     'ape_paterno': pat,
                     'ape_materno': mat,
-                    'nombres': nom
+                    'nombres': nom,
+                    'regimen_laboral': reg_lab
                 }
         return result
     except Exception as e:

@@ -99,6 +99,40 @@ SNP_REGI_CODES = {'19990', 'E-19990'}
 EXONERADO_CODES = {'E-AFP', 'EXONERA', 'E-CM'}
 AFP_NAMES = ('HABITAT', 'INTEGRA', 'PRIMA', 'PROFUTURO')
 
+REGIMEN_LABORAL_MAP = {
+    'PUB': 'D.L. 276',
+    '276': 'D.L. 276',
+    'DL.276': 'D.L. 276',
+    'DL 276': 'D.L. 276',
+    'D.L. 276': 'D.L. 276',
+    'NOMBRADOS': 'D.L. 276',
+    'PRI': 'D.L. 728',
+    '728': 'D.L. 728',
+    'DL.728': 'D.L. 728',
+    'DL 728': 'D.L. 728',
+    'D.L. 728': 'D.L. 728',
+    'CONTRATADOS': 'D.L. 728',
+    'CAS': 'D.L. 1057 (CAS)',
+    '1057': 'D.L. 1057 (CAS)',
+    'DL.1057': 'D.L. 1057 (CAS)',
+    'DL 1057': 'D.L. 1057 (CAS)',
+    'D.L. 1057': 'D.L. 1057 (CAS)',
+}
+
+
+def normalize_regimen_laboral(raw_val, origen=None):
+    """Normaliza el código o descripción de régimen laboral a una etiqueta clara para reportes."""
+    val = clean_mojibake(str(raw_val or '').strip())
+    if val:
+        upper = val.upper()
+        if upper in REGIMEN_LABORAL_MAP:
+            return REGIMEN_LABORAL_MAP[upper]
+        return val
+    orig_u = str(origen or '').strip().upper()
+    if orig_u in REGIMEN_LABORAL_MAP:
+        return REGIMEN_LABORAL_MAP[orig_u]
+    return ''
+
 
 def split_regimen_previsional(previsiona_siga):
     """
@@ -489,7 +523,17 @@ class SigaParser:
             'regi_pens_codigo': ('05188' if (clean_raw.get('REGI_PENS_') or clean_raw.get('REGI_PENS') or '').strip().upper() == '5188' else (clean_raw.get('REGI_PENS_') or clean_raw.get('REGI_PENS') or '').strip().upper()) if is_pea_schema else '',
             'cargo': clean_raw.get('CARGO_DESC') or clean_raw.get('CARGO', ''),
             'monto_mensual': clean_raw.get('MONTO_MENS', ''),
-            'regimen_laboral': clean_raw.get('DESC_REGL_', ''),
+            'regimen_laboral': normalize_regimen_laboral(
+                clean_raw.get('DESC_REGL_')
+                or clean_raw.get('REGIMEN_LABORAL')
+                or clean_raw.get('REGIMEN LABORAL')
+                or clean_raw.get('REG_LABORAL')
+                or clean_raw.get('REGI_LABO_')
+                or clean_raw.get('REGI_LABO')
+                or clean_raw.get('DESC_CORT_REGIMEN')
+                or '',
+                origen=origen
+            ),
             'origen_planilla': origen,
             'raw_data': raw
         }
@@ -755,19 +799,28 @@ class SigaParser:
         if not records:
             return records
 
-        # 1. Identificar DNIs con apellidos juntos de >2 palabras para consulta en lote a mpfn_maestras
-        dnis_compuestos = [
+        # 1. Identificar DNIs que requieren consulta en lote a mpfn_maestras:
+        #    - Apellidos juntos de >2 palabras (para obtener ape_pat_pe / ape_mat_pe)
+        #    - Registros sin regimen_laboral (ej. Consulta Simple o plantillas mínimas)
+        dnis_compuestos = {
             r['dni'] for r in records
             if r.get('apellidos_fuente') == 'heuristica'
             and len((r.get('apellidos_raw') or '').split()) > 2
             and r.get('dni')
-        ]
+        }
+        dnis_sin_regimen = {
+            r['dni'] for r in records
+            if not (r.get('regimen_laboral') or '').strip()
+            and r.get('dni')
+        }
+        dnis_maestras = list(dnis_compuestos | dnis_sin_regimen)
 
         maestras_map = {}
-        if dnis_compuestos:
-            maestras_map = maestras_db.lookup_trabajadores_by_dnis(dnis_compuestos)
-            if maestras_map:
-                print(f"[SigaParser] mpfn_maestras resolvió {len(maestras_map)}/{len(set(dnis_compuestos))} apellidos compuestos.")
+        if dnis_maestras:
+            maestras_map = maestras_db.lookup_trabajadores_by_dnis(dnis_maestras)
+            if maestras_map and dnis_compuestos:
+                resolved_comp = sum(1 for d in dnis_compuestos if d in maestras_map)
+                print(f"[SigaParser] mpfn_maestras resolvió {resolved_comp}/{len(dnis_compuestos)} apellidos compuestos.")
 
         # 2. Recuperar nombres/apellidos previamente confirmados contra SBS (SQLite local)
         try:
@@ -780,20 +833,23 @@ class SigaParser:
             if not dni:
                 continue
 
-            # Capa 1: Aplicar apellidos separados desde mpfn_maestras
+            # Capa 1: Aplicar datos desde mpfn_maestras
             m = maestras_map.get(dni)
             if m:
-                if m.get('ape_paterno'):
-                    r['ape_paterno'] = clean_mojibake(m['ape_paterno'])
-                if m.get('ape_materno') is not None:
-                    r['ape_materno'] = clean_mojibake(m['ape_materno'])
-                if m.get('nombres') and (not r.get('nombres') or len(m['nombres']) > len(r['nombres'])):
-                    r['nombres'] = clean_mojibake(m['nombres'])
-                    nom_parts = r['nombres'].strip().split()
-                    r['primer_nombre'] = nom_parts[0] if nom_parts else ''
-                    r['segundo_nombre'] = ' '.join(nom_parts[1:]) if len(nom_parts) > 1 else ''
-                r['apellidos_fuente'] = 'mpfn_maestras'
-                r['apellidos_ambiguo'] = False
+                if dni in dnis_compuestos:
+                    if m.get('ape_paterno'):
+                        r['ape_paterno'] = clean_mojibake(m['ape_paterno'])
+                    if m.get('ape_materno') is not None:
+                        r['ape_materno'] = clean_mojibake(m['ape_materno'])
+                    if m.get('nombres') and (not r.get('nombres') or len(m['nombres']) > len(r['nombres'])):
+                        r['nombres'] = clean_mojibake(m['nombres'])
+                        nom_parts = r['nombres'].strip().split()
+                        r['primer_nombre'] = nom_parts[0] if nom_parts else ''
+                        r['segundo_nombre'] = ' '.join(nom_parts[1:]) if len(nom_parts) > 1 else ''
+                    r['apellidos_fuente'] = 'mpfn_maestras'
+                    r['apellidos_ambiguo'] = False
+                if not (r.get('regimen_laboral') or '').strip() and m.get('regimen_laboral'):
+                    r['regimen_laboral'] = normalize_regimen_laboral(m['regimen_laboral'])
 
             # Capa previa confirmada por SBS: sobrescribe si ya existe confirmación previa
             v = verified_map.get(dni)

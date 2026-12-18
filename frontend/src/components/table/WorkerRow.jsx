@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, XCircle, AlertCircle, Clock, HelpCircle, ShieldCheck, UserPlus, Eye, RotateCw, FileText } from 'lucide-react';
-import { splitRegimenPrevisional, compareWorkerFields } from '../../hooks/useWorkers';
+import { splitRegimenPrevisional, compareWorkerFields, resolveRegimenLaboral } from '../../hooks/useWorkers';
 
 export function WorkerRow({ worker, onSelectWorker, onRetryWorker, onOpenSbsFicha, visibleColumns = {}, isInProgress = false, attemptNumber }) {
   const isSimple = worker.mode === 'consulta_simple';
@@ -91,6 +91,7 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, onOpenSbsFich
   const sbs = worker.sbs_resultado;
   const afpnet = worker.afpnet_resultado;
   const { regimen, previsional } = splitRegimenPrevisional(worker);
+  const regimenLaboral = resolveRegimenLaboral(worker);
   const match = isSimple ? null : compareWorkerFields(worker);
 
   const renderMatchIcon = (isMatch) =>
@@ -110,6 +111,12 @@ export function WorkerRow({ worker, onSelectWorker, onRetryWorker, onOpenSbsFich
         <td className="col-worker">
           <div className="worker-name">{worker.apellidos_nombres || worker.nombre_completo}</div>
           <div className="worker-dni">DNI: {worker.dni}</div>
+        </td>
+      )}
+
+      {visibleColumns.regimen_laboral !== false && (
+        <td className="col-regimen-laboral">
+          <span className="siga-regimen">{regimenLaboral || '-'}</span>
         </td>
       )}
 

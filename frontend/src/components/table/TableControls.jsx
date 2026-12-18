@@ -28,11 +28,13 @@ export function TableControls({
   const columnOptions = isSimple ? [
     { key: 'num', label: 'N°' },
     { key: 'worker', label: 'Ciudadano / DNI' },
+    { key: 'regimen_laboral', label: 'Régimen laboral' },
     { key: 'sbs', label: 'Consulta SBS' },
     { key: 'semaforo', label: 'Estado SBS' }
   ] : [
     { key: 'num', label: 'N°' },
     { key: 'worker', label: 'Trabajador / DNI' },
+    { key: 'regimen_laboral', label: 'Régimen laboral' },
     { key: 'regimen', label: 'Regimen previsional' },
     { key: 'previsional', label: 'Previsiona' },
     { key: 'afiliacion', label: 'Fecha Afiliación SIGA' },
